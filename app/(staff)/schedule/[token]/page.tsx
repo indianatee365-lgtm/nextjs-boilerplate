@@ -111,7 +111,7 @@ export default async function StaffSchedulePage({
                 return (
                   <div
                     key={i}
-                    className={`absolute inset-x-0.5 overflow-hidden rounded px-1 text-[10px] leading-tight ${isBlock ? "border border-neutral-500/60 bg-neutral-700/40 text-neutral-300" : "bg-sky-500/70 text-white"}`}
+                    className={`absolute inset-x-0.5 overflow-hidden rounded px-1 shadow-sm text-[10px] leading-tight ${isBlock ? "border border-neutral-500/50 bg-[repeating-linear-gradient(135deg,rgba(115,115,115,0.25),rgba(115,115,115,0.25)_6px,rgba(115,115,115,0.1)_6px,rgba(115,115,115,0.1)_12px)] text-neutral-300" : "border border-brand/50 bg-brand/20 text-brand"}`}
                     style={{ top: px(top), height: Math.max(px(bottom - top), 14) }}
                   >
                     {px(bottom - top) >= 26 && <>{fmtTime(s.start)}<br />{fmtTime(s.end)}</>}
@@ -121,7 +121,7 @@ export default async function StaffSchedulePage({
             </div>
           ))}
         </div>
-        <p className="mt-3 text-xs text-neutral-500">Blue = booked. Gray = blocked off. Blank = empty.</p>
+        <p className="mt-3 text-xs text-neutral-500">Green = booked. Striped = blocked off. Blank = empty.</p>
       </main>
     )
   }
