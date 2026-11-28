@@ -40,6 +40,8 @@ export async function generateMetadata(): Promise<Metadata> {
     title: "Golf League Coming Soon | Tee365 Indoor Golf Simulator",
     description: COMING_SOON_DESCRIPTION,
     alternates: { canonical: "https://tee365.org/league" },
+    // No league running (paused until January 2026-11-28): keep it out of search.
+    robots: { index: false, follow: true },
   }
 }
 

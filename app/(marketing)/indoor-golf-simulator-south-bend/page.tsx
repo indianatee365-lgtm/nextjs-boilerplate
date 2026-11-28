@@ -79,7 +79,7 @@ export default function IndoorGolfSimulatorSouthBendPage() {
           <ul className="mt-6 space-y-2 text-neutral-200">
             <li>• University students and staff</li>
             <li>• South Bend and Granger golfers</li>
-            <li>• League and competition players</li>
+            <li>• Competitive players</li>
             <li>• Anyone who wants winter golf practice</li>
           </ul>
         </div>
