@@ -59,9 +59,14 @@ export default async function AdminBookingsPage({
   const view = params.view === "day" ? "day" : "month"
 
   if (view === "month" && !pendingMode) {
-    const anchor = new Date(`${dateStr}T00:00:00`)
-    const monthStart = new Date(anchor.getFullYear(), anchor.getMonth(), 1)
-    const monthEnd = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 1)
+    // Eastern month bounds. new Date(y, m, 1) is midnight UTC on the server,
+    // which dropped bookings after 8pm Eastern on the last day of the month
+    // and pulled in the previous month's last evening (fixed 2026-11-28).
+    const [yy, mm] = dateStr.split("-").map(Number)
+    const firstOf = (y: number, m: number) =>
+      `${y + Math.floor((m - 1) / 12)}-${String(((m - 1) % 12) + 1).padStart(2, "0")}-01`
+    const monthStart = easternDayBoundsUtc(firstOf(yy, mm)).start
+    const monthEnd = easternDayBoundsUtc(firstOf(yy, mm + 1)).start
     const { data: monthBookings } = await serviceClient
       .from("bookings")
       .select("starts_at, status, total, paid_at, gift_card_applied, refund_amount, extension_revenue")

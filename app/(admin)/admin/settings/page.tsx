@@ -1,6 +1,7 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { redirect } from "next/navigation"
 import SettingsToggle from "./SettingsToggle"
+import StaffLinkCard from "./StaffLinkCard"
 
 export const metadata = { title: "Settings | Tee365 Admin" }
 export const dynamic = "force-dynamic"
@@ -16,6 +17,9 @@ export default async function AdminSettingsPage() {
 
   const { data: settings } = await serviceClient.from("admin_settings").select("key, value")
   const settingsMap = Object.fromEntries((settings ?? []).map((s: { key: string; value: boolean }) => [s.key, s.value]))
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { count: activeStaffLinks } = await (serviceClient as any)
+    .from("staff_calendar_links").select("id", { count: "exact", head: true }).is("revoked_at", null)
   const { data: albatrossPlan } = await serviceClient
     .from("membership_plans").select("active").eq("slug", "albatross").maybeSingle()
 
@@ -25,6 +29,7 @@ export default async function AdminSettingsPage() {
       <p className="mt-1 text-sm text-neutral-500">Admin-only toggles - safe to flip anytime, no code changes needed.</p>
 
       <div className="mt-6 space-y-3">
+        <StaffLinkCard hasActiveLink={(activeStaffLinks ?? 0) > 0} />
         {albatrossPlan && (
           <SettingsToggle
             settingKey="plan_on_sale_albatross"

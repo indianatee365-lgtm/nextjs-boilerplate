@@ -638,7 +638,11 @@ export default function BookingsManager({
             // space. minmax(0, 1fr) lets a column go narrower than its content
             // instead of forcing horizontal overflow.
             gridTemplateColumns: `var(--tee-gutter, 80px) repeat(${bays.length}, minmax(0, 1fr))`,
-            gridTemplateRows: `auto repeat(48, minmax(20px, auto))`,
+            // Fixed half-hour rows (2026-11-28). Auto rows grew to fit card
+            // text, so on a phone (narrow columns, wrapped text) busy hours got
+            // taller than empty ones and later cards no longer sat at their
+            // real time. Cards clip their text instead; tap for details.
+            gridTemplateRows: `auto repeat(48, 28px)`,
           }}
         >
           {/* Header row */}
