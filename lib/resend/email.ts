@@ -1,6 +1,7 @@
 import { createServiceClient } from "@/lib/supabase/server"
 import { logEvent } from "@/lib/observability/notify"
 import { doorOpensAt } from "@/lib/access-control/constants"
+import { MESS_REMINDER_HTML } from "@/lib/bookings/mess-reminder"
 
 function fmt(amount: number): string {
   return `$${amount.toFixed(2)}`
@@ -150,6 +151,7 @@ function buildEmailHtml({
   headline = "Booking Confirmed!",
   intro = `Hi ${firstName}, you&rsquo;re all set. Here are your booking details.`,
   showGuideNote = false,
+  messReminder = false,
 }: {
   firstName: string
   bayName: string
@@ -165,6 +167,7 @@ function buildEmailHtml({
   headline?: string
   intro?: string
   showGuideNote?: boolean
+  messReminder?: boolean
 }): string {
   const dateStr = startsAt.toLocaleDateString("en-US", {
     weekday: "long",
@@ -253,6 +256,7 @@ ${showGuideNote ? `
                   &#128064; Want to check out our system before you arrive? <a href="https://tee365.org/guide" style="color:#4ade80;text-decoration:none;font-weight:600;">tee365.org/guide</a>
                 </p>
               </div>` : ""}
+${messReminder ? MESS_REMINDER_HTML : ""}
             </td>
           </tr>
           <tr>
@@ -284,6 +288,7 @@ export async function sendBookingConfirmationEmail({
   giftCardApplied,
   total,
   hourCreditDiscount = 0,
+  messReminder = false,
 }: {
   to: string
   firstName: string
@@ -297,6 +302,8 @@ export async function sendBookingConfirmationEmail({
   giftCardApplied: number
   total: number
   hourCreditDiscount?: number
+  // "Left a mess" follow-up on their next booking (lib/bookings/mess-reminder.ts).
+  messReminder?: boolean
 }) {
   await sendResendEmail({
     to,
@@ -315,6 +322,7 @@ export async function sendBookingConfirmationEmail({
       total,
       hourCreditDiscount,
       showGuideNote: true,
+      messReminder,
     }),
     kind: "booking-confirmation",
   })
@@ -333,6 +341,7 @@ export async function sendAccessCodeEmail({
   accessCode,
   startsAt,
   previousGroupUntil,
+  messReminder = false,
 }: {
   to: string
   firstName: string
@@ -341,6 +350,8 @@ export async function sendAccessCodeEmail({
   startsAt: Date
   // Another customer has the bay until this time (lib/bookings/handoff.ts).
   previousGroupUntil?: Date | null
+  // "Left a mess" follow-up on their next booking (lib/bookings/mess-reminder.ts).
+  messReminder?: boolean
 }) {
   const timeStr = startsAt.toLocaleString("en-US", {
     weekday: "short",
@@ -377,6 +388,7 @@ export async function sendAccessCodeEmail({
 </td></tr></table>
 <p style="margin:0 0 16px;color:#a3a3a3;font-size:15px;line-height:1.6;">Your code becomes active at <strong style="color:#fff;">${worksFromStr}</strong>, fifteen minutes before you start.</p>
 ${handoffHtml}
+${messReminder ? MESS_REMINDER_HTML.replace("margin:16px 0 0", "margin:0 0 16px") : ""}
 <p style="margin:0;color:#a3a3a3;font-size:15px;line-height:1.6;">You can also find this code any time on your <a href="https://tee365.org/account/bookings" style="color:#4ade80;text-decoration:none;">account bookings page</a>.</p>
 </td></tr>
 <tr><td style="padding:20px 32px;border-top:1px solid #222;text-align:center;">

@@ -10,7 +10,7 @@ export default function TermsPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-16">
       <h1 className="text-3xl font-bold text-white mb-2">Terms &amp; Conditions</h1>
-      <p className="text-sm text-neutral-500 mb-10">Last updated: November 8, 2026</p>
+      <p className="text-sm text-neutral-500 mb-10">Last updated: November 28, 2026</p>
 
       <div className="prose prose-invert prose-sm max-w-none space-y-8 text-neutral-300">
 
@@ -83,6 +83,8 @@ export default function TermsPage() {
             <li>No food or drinks near simulator equipment.</li>
             <li>Sessions end at the scheduled time regardless of late arrival.</li>
             <li>Tee365 is a 24/7 unstaffed facility. Use at your own risk.</li>
+            <li>Leave the bay the way you found it: take your trash, cups, and anything else you brought in with you. A bay that needs extra cleaning after your session is subject to a cleaning fee of at least $25, charged to the payment method used for the booking.</li>
+            <li>Repeated violations of these rules, including leaving a bay that needs extra cleaning, may result in suspension or a permanent ban from booking.</li>
           </ul>
         </section>
 

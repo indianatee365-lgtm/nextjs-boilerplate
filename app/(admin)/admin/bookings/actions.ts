@@ -1,5 +1,8 @@
 "use server"
 
+import { messReminderFor } from "@/lib/bookings/mess-reminder"
+import { revalidatePath } from "next/cache"
+import { logEvent } from "@/lib/observability/notify"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { sendBookingConfirmation, sendBookingCancellationSms, sendBookingRescheduledSms, sendAdminBookingSms, normalizePhone } from "@/lib/telnyx/sms"
 import { withSenderId } from "@/lib/telnyx/sender-id"
@@ -63,7 +66,7 @@ export async function confirmBookingManually(bookingId: string) {
 
   if (b.profiles?.phone && b.profiles.sms_consent && b.bays) {
     try {
-      await sendBookingConfirmation({
+      await sendBookingConfirmation({ messReminder: await messReminderFor(serviceClient, bookingId),
         to: b.profiles.phone,
         firstName: b.profiles.first_name,
         bayName: b.bays.name,
@@ -78,7 +81,7 @@ export async function confirmBookingManually(bookingId: string) {
   const { data: { user: authUser } } = await serviceClient.auth.admin.getUserById(b.user_id)
   if (authUser?.email && b.bays && b.profiles) {
     try {
-      await sendBookingConfirmationEmail({
+      await sendBookingConfirmationEmail({ messReminder: await messReminderFor(serviceClient, bookingId),
         to: authUser.email,
         firstName: b.profiles.first_name,
         bayName: b.bays.name,
@@ -804,4 +807,39 @@ export async function refundCancelledBooking(bookingId: string, amount: number) 
   })
 
   return { refunded: amountCents / 100, message: `Refunded $${(amountCents / 100).toFixed(2)}. It shows on their card in 5 to 10 business days.` }
+}
+
+// "Left a mess" (Jerrod 2026-11-28). Ticking it flags the booking and makes
+// the customer's next booking carry a "leave the bay the way you found it"
+// note on its confirmation and door code (lib/bookings/mess-reminder.ts).
+// Unticking clears the flag; if the note has not gone out yet it is cancelled.
+export async function setLeftMess(bookingId: string, leftMess: boolean) {
+  const supabase = await createClient()
+  const serviceClient = await createServiceClient()
+
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error("Unauthorized")
+  const { data: profile } = await serviceClient
+    .from("profiles").select("role").eq("id", user.id).single()
+  if ((profile as { role: string } | null)?.role !== "admin") throw new Error("Forbidden")
+
+  const { data: booking } = await serviceClient
+    .from("bookings").select("id, user_id, left_mess_at").eq("id", bookingId).single()
+  if (!booking) throw new Error("Booking not found")
+  const b = booking as { id: string; user_id: string; left_mess_at: string | null }
+
+  if (leftMess) {
+    const now = new Date().toISOString()
+    await serviceClient.from("bookings").update({ left_mess_at: now }).eq("id", bookingId)
+    await serviceClient.from("profiles").update({ mess_reminder_pending_at: now }).eq("id", b.user_id)
+  } else {
+    await serviceClient.from("bookings").update({ left_mess_at: null }).eq("id", bookingId)
+    if (b.left_mess_at) {
+      await serviceClient.from("profiles").update({ mess_reminder_pending_at: null })
+        .eq("id", b.user_id).eq("mess_reminder_pending_at", b.left_mess_at)
+    }
+  }
+  await logEvent(serviceClient, leftMess ? "booking-left-mess-flagged" : "booking-left-mess-cleared",
+    `booking=${bookingId} user=${b.user_id} by=${user.id}`)
+  revalidatePath("/admin/bookings")
 }

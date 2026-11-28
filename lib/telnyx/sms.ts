@@ -2,6 +2,7 @@ import { after } from "next/server"
 import { createServiceClient } from "@/lib/supabase/server"
 import { logEvent } from "@/lib/observability/notify"
 import { doorOpensAt } from "@/lib/access-control/constants"
+import { MESS_REMINDER_SMS } from "@/lib/bookings/mess-reminder"
 
 export function normalizePhone(phone: string): string {
   const digits = phone.replace(/\D/g, "")
@@ -131,12 +132,15 @@ export async function sendBookingConfirmation({
   bayName,
   startsAt,
   endsAt,
+  messReminder = false,
 }: {
   to: string
   firstName: string
   bayName: string
   startsAt: Date
   endsAt: Date
+  // "Left a mess" follow-up on their next booking (lib/bookings/mess-reminder.ts).
+  messReminder?: boolean
 }) {
   const startStr = startsAt.toLocaleString("en-US", {
     weekday: "short",
@@ -161,8 +165,9 @@ export async function sendBookingConfirmation({
     "Questions? info@tee365.org",
     "Reply STOP to opt out, HELP for info. Msg & data rates may apply.",
   ].join("\n")
+  const full = messReminder ? message.replace("\nQuestions?", MESS_REMINDER_SMS + "\n\nQuestions?") : message
 
-  await sendSms(to, message, "booking-confirmation")
+  await sendSms(to, full, "booking-confirmation")
 }
 
 export async function sendBookingLinkSms({
@@ -328,6 +333,7 @@ export async function sendAccessCodeReminder({
   accessCode,
   startsAt,
   previousGroupUntil,
+  messReminder = false,
 }: {
   to: string
   firstName: string
@@ -336,6 +342,8 @@ export async function sendAccessCodeReminder({
   startsAt: Date
   // Another customer has the bay until this time (lib/bookings/handoff.ts).
   previousGroupUntil?: Date | null
+  // "Left a mess" follow-up on their next booking (lib/bookings/mess-reminder.ts).
+  messReminder?: boolean
 }) {
   const fmt = (d: Date) => d.toLocaleString("en-US", {
     hour: "numeric",
@@ -362,6 +370,7 @@ export async function sendAccessCodeReminder({
       "\n2️⃣ Enter your code" +
       "\n3️⃣ Press the checkmark" +
       handoff +
+      (messReminder ? MESS_REMINDER_SMS : "") +
       "\n\nReply STOP to opt out.",
     "access-code-reminder",
     `PIN ${accessCode}`

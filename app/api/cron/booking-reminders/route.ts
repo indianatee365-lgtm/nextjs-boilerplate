@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { messReminderFor } from "@/lib/bookings/mess-reminder"
 import { createServiceClient } from "@/lib/supabase/server"
 import { sendAccessCodeReminder, sendHandoffHeadsUp } from "@/lib/telnyx/sms"
 import { sendAccessCodeEmail } from "@/lib/resend/email"
@@ -136,7 +137,7 @@ export async function GET(request: NextRequest) {
 
       let deliveredTo: string | null = null
       if (smsEligible) {
-        await sendAccessCodeReminder({
+        await sendAccessCodeReminder({ messReminder: await messReminderFor(supabase, booking.id),
           to: profile!.phone!,
           firstName: profile!.first_name,
           bayName: [bay.name, ...(childNamesByParent.get(booking.id) ?? [])].join(" and "),
@@ -149,7 +150,7 @@ export async function GET(request: NextRequest) {
         const { data: authUserRes } = await supabase.auth.admin.getUserById(booking.user_id)
         const email = authUserRes?.user?.email
         if (email) {
-          await sendAccessCodeEmail({
+          await sendAccessCodeEmail({ messReminder: await messReminderFor(supabase, booking.id),
             to: email,
             firstName: profile?.first_name ?? "there",
             bayName: [bay.name, ...(childNamesByParent.get(booking.id) ?? [])].join(" and "),

@@ -233,6 +233,8 @@ export type Database = {
           gift_card_id: string | null
           id: string
           last_extended_at: string | null
+          left_mess_at: string | null
+          mess_reminder: boolean
           member_rate_applied: number | null
           membership_discount: number
           membership_id: string | null
@@ -294,6 +296,8 @@ export type Database = {
           gift_card_id?: string | null
           id?: string
           last_extended_at?: string | null
+          left_mess_at?: string | null
+          mess_reminder?: boolean
           member_rate_applied?: number | null
           membership_discount?: number
           membership_id?: string | null
@@ -355,6 +359,8 @@ export type Database = {
           gift_card_id?: string | null
           id?: string
           last_extended_at?: string | null
+          left_mess_at?: string | null
+          mess_reminder?: boolean
           member_rate_applied?: number | null
           membership_discount?: number
           membership_id?: string | null
@@ -1560,6 +1566,7 @@ export type Database = {
           sms_consent: boolean
           review_sms_sent_at: string | null
           google_review_at: string | null
+          mess_reminder_pending_at: string | null
           stripe_customer_id: string | null
         }
         Insert: {
@@ -1586,6 +1593,7 @@ export type Database = {
           sms_consent?: boolean
           review_sms_sent_at?: string | null
           google_review_at?: string | null
+          mess_reminder_pending_at?: string | null
           stripe_customer_id?: string | null
         }
         Update: {
@@ -1612,6 +1620,7 @@ export type Database = {
           sms_consent?: boolean
           review_sms_sent_at?: string | null
           google_review_at?: string | null
+          mess_reminder_pending_at?: string | null
           stripe_customer_id?: string | null
         }
         Relationships: []

@@ -1,4 +1,5 @@
 import { getDiscount, effectivePercent } from "@/lib/admin/discounts"
+import { messReminderFor } from "@/lib/bookings/mess-reminder"
 import { holdsBayFilter, pendingHoldCutoff } from "@/lib/bookings/pending-hold"
 import { calculateBookingPrice, getPricingContext } from "@/lib/pricing/engine"
 import { getVeteranDiscountPercent } from "@/lib/pricing/veteran"
@@ -669,7 +670,7 @@ export async function createBooking(input: CreateBookingInput): Promise<CreateBo
 
     if (p?.phone && p.sms_consent) {
       try {
-        await sendBookingConfirmation({
+        await sendBookingConfirmation({ messReminder: await messReminderFor(serviceClient, booking.id),
           to: p.phone, firstName: p.first_name, bayName: bay.name,
           startsAt: startDate, endsAt: endDate,
         })
@@ -683,7 +684,7 @@ export async function createBooking(input: CreateBookingInput): Promise<CreateBo
     const { data: { user: authUser } } = await serviceClient.auth.admin.getUserById(userId)
     if (authUser?.email && p) {
       try {
-        await sendBookingConfirmationEmail({
+        await sendBookingConfirmationEmail({ messReminder: await messReminderFor(serviceClient, booking.id),
           to: authUser.email, firstName: p.first_name, bayName: bay.name,
           startsAt: startDate, endsAt: endDate,
           subtotal: pricing.subtotal, membershipDiscount: pricing.membershipDiscount,
@@ -720,7 +721,7 @@ export async function createBooking(input: CreateBookingInput): Promise<CreateBo
           endsAt:    endDate,
         })
         await serviceClient.from("bookings").update({ access_code: pinCode }).eq("id", booking.id)
-        await sendAccessCodeReminder({ to: p.phone, firstName: p.first_name, bayName: bay.name, accessCode: pinCode, startsAt: startDate })
+        await sendAccessCodeReminder({ messReminder: await messReminderFor(serviceClient, booking.id), to: p.phone, firstName: p.first_name, bayName: bay.name, accessCode: pinCode, startsAt: startDate })
         await serviceClient.from("bookings").update({
           reminder_sent_at: new Date().toISOString(),
           access_sent_at: new Date().toISOString(),

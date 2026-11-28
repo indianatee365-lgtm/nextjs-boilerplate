@@ -1,4 +1,5 @@
 import { grantBayAccess, revokeBayAccess, updateBayAccessSchedule } from "@/lib/access-control"
+import { messReminderFor } from "@/lib/bookings/mess-reminder"
 import { sendAccessCodeReminder } from "@/lib/telnyx/sms"
 import { logEvent, logFailure } from "@/lib/observability/notify"
 
@@ -214,7 +215,7 @@ export async function reissueBookingAccessForNewWindow(db: DbClient, bookingId: 
       })
       .eq("id", bookingId)
 
-    await sendAccessCodeReminder({
+    await sendAccessCodeReminder({ messReminder: await messReminderFor(db, bookingId),
       to: p.phone,
       firstName: p.first_name,
       bayName: fresh.bays.name,

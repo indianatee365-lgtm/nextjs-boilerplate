@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { ChevronLeft, ChevronRight, X, Lock, CalendarRange, ArrowUpRight, Plus } from "lucide-react"
-import { cancelBooking, blockTime, confirmBookingManually, rescheduleBooking, removeBlockedTime, updateBlockedTime, createManualBooking, sendBookingSms, extendBookingComp } from "./actions"
+import { cancelBooking, blockTime, confirmBookingManually, rescheduleBooking, removeBlockedTime, updateBlockedTime, createManualBooking, sendBookingSms, extendBookingComp, setLeftMess } from "./actions"
 import RefundControl from "./RefundControl"
 import { withSenderId } from "@/lib/telnyx/sender-id"
 
@@ -44,6 +44,7 @@ interface Booking {
   credit_hours_applied?: number
   credit_discount?: number
   paid_at?: string | null
+  left_mess_at?: string | null
   bays: { id: string; name: string; number: number } | null
   profiles: { id: string; first_name: string; last_name: string; phone: string | null; sms_consent?: boolean | null; email?: string | null; sms_opted_out_at?: string | null } | null
 }
@@ -167,6 +168,7 @@ export default function BookingsManager({
   const [smsBody, setSmsBody] = useState("")
   const [smsNote, setSmsNote] = useState<{ ok: boolean; text: string } | null>(null)
   const [extendError, setExtendError] = useState<string | null>(null)
+  const [messError, setMessError] = useState<string | null>(null)
   const [blocking, setBlocking] = useState(false)
   // Staff-created booking, for the caller who does not text and will not use
   // the website, and for walk-ins. Before this the only way in was the
@@ -227,6 +229,19 @@ export default function BookingsManager({
         router.refresh()
       } catch (err) {
         setSmsNote({ ok: false, text: err instanceof Error ? err.message : "Could not send" })
+      }
+    })
+  }
+
+  function handleLeftMess(bookingId: string, leftMess: boolean) {
+    setMessError(null)
+    startTransition(async () => {
+      try {
+        await setLeftMess(bookingId, leftMess)
+        setDetailBooking((d) => (d && d.id === bookingId ? { ...d, left_mess_at: leftMess ? new Date().toISOString() : null } : d))
+        router.refresh()
+      } catch (err) {
+        setMessError(err instanceof Error ? err.message : "Could not save")
       }
     })
   }
@@ -1227,6 +1242,22 @@ export default function BookingsManager({
 
             {detailBooking.status !== "cancelled" && (
               <div className="mt-5 space-y-4 border-t border-white/10 pt-4">
+                <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-white/10 bg-white/5 p-3">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 accent-amber-400"
+                    checked={Boolean(detailBooking.left_mess_at)}
+                    disabled={isPending}
+                    onChange={(e) => handleLeftMess(detailBooking.id, e.target.checked)}
+                  />
+                  <span>
+                    <span className="block text-sm font-medium text-white">Left a mess</span>
+                    <span className="block text-xs text-neutral-400">
+                      Their next booking&apos;s confirmation and door code will ask them to leave the bay the way they found it.
+                    </span>
+                    {messError && <span className="mt-1 block text-xs text-red-400">{messError}</span>}
+                  </span>
+                </label>
                 <div>
                   <div className="mb-2 flex items-baseline justify-between">
                     <span className="text-sm font-medium text-white">Extend booking</span>

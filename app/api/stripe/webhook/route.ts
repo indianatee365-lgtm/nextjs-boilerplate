@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { messReminderFor } from "@/lib/bookings/mess-reminder"
 import { applyGroupReschedule } from "@/lib/bookings/group-changes"
 import { getBookingGroup } from "@/lib/bookings/group"
 import Stripe from "stripe"
@@ -599,7 +600,7 @@ export async function POST(request: NextRequest) {
     // Send confirmation SMS: access code will be sent separately 15 min before session
     if (profile?.phone && profile.sms_consent && bay) {
       try {
-        await sendBookingConfirmation({
+        await sendBookingConfirmation({ messReminder: await messReminderFor(supabase, booking.id),
           to: profile.phone,
           firstName: profile.first_name,
           bayName: groupBayLabel,
@@ -617,7 +618,7 @@ export async function POST(request: NextRequest) {
     const { data: { user: authUser } } = await supabase.auth.admin.getUserById(booking.user_id)
     if (authUser?.email && bay && profile) {
       try {
-        await sendBookingConfirmationEmail({
+        await sendBookingConfirmationEmail({ messReminder: await messReminderFor(supabase, booking.id),
           to: authUser.email,
           firstName: profile.first_name,
           bayName: groupBayLabel,
@@ -679,7 +680,7 @@ export async function POST(request: NextRequest) {
         })
         await supabase.from("bookings").update({ access_code: pinCode }).eq("id", booking.id)
         if (smsEligible) {
-          await sendAccessCodeReminder({
+          await sendAccessCodeReminder({ messReminder: await messReminderFor(supabase, booking.id),
             to: profile!.phone!,
             firstName: profile!.first_name,
             bayName: groupBayLabel,
@@ -687,7 +688,7 @@ export async function POST(request: NextRequest) {
             startsAt: new Date(booking.starts_at),
           })
         } else if (authUser?.email) {
-          await sendAccessCodeEmail({
+          await sendAccessCodeEmail({ messReminder: await messReminderFor(supabase, booking.id),
             to: authUser.email,
             firstName: profile?.first_name ?? "there",
             bayName: groupBayLabel,
