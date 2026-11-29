@@ -7,9 +7,10 @@ export const metadata = { title: "Members | Tee365 Admin" }
 export default async function AdminMembersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ plan?: string }>
+  searchParams: Promise<{ plan?: string; view?: string }>
 }) {
-  const { plan } = await searchParams
+  const { plan, view } = await searchParams
+  const showInactive = view === "inactive"
   const supabase = await createClient()
   const serviceClient = await createServiceClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -29,11 +30,41 @@ export default async function AdminMembersPage({
   if (plan === "founder" || plan === "eagle" || plan === "birdie" || plan === "albatross") {
     query = query.eq("plan_type", plan)
   }
-  const { data: memberships } = await query
+  const { data: allMemberships } = await query
+
+  // Cancelled/expired memberships live on their own tab so the main list is only current members.
+  const INACTIVE = new Set(["cancelled", "canceled", "expired", "incomplete_expired", "ended"])
+  const isInactive = (s: string | null) => INACTIVE.has((s ?? "").toLowerCase())
+  const activeList = (allMemberships ?? []).filter(m => !isInactive(m.status))
+  const inactiveList = (allMemberships ?? []).filter(m => isInactive(m.status))
+  const memberships = showInactive ? inactiveList : activeList
+  const hrefFor = (nextView: string, nextPlan: string) => {
+    const qs = new URLSearchParams()
+    if (nextView === "inactive") qs.set("view", "inactive")
+    if (nextPlan) qs.set("plan", nextPlan)
+    const str = qs.toString()
+    return str ? `/admin/members?${str}` : "/admin/members"
+  }
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-10">
       <h1 className="text-2xl font-semibold text-white mb-4">Members</h1>
+      <div className="mb-4 flex gap-1 border-b border-white/10">
+        {[
+          { key: "active", label: "Active", count: activeList.length },
+          { key: "inactive", label: "Inactive / Archive", count: inactiveList.length },
+        ].map(t => {
+          const selected = (showInactive ? "inactive" : "active") === t.key
+          return (
+            <a key={t.key} href={hrefFor(t.key, plan ?? "")}
+              className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium transition ${
+                selected ? "text-white" : "border-transparent text-neutral-400 hover:text-neutral-200"
+              }`}
+              style={selected ? { borderColor: "var(--brand)" } : undefined}
+            >{t.label} <span className="ml-1 text-xs text-neutral-500">{t.count}</span></a>
+          )
+        })}
+      </div>
       <div className="mb-6 flex flex-wrap gap-2">
         {[
           { slug: "", label: "All" },
@@ -42,7 +73,7 @@ export default async function AdminMembersPage({
           { slug: "birdie", label: "Birdie" },
           { slug: "albatross", label: "Albatross" },
         ].map(f => (
-          <a key={f.slug || "all"} href={f.slug ? `/admin/members?plan=${f.slug}` : "/admin/members"}
+          <a key={f.slug || "all"} href={hrefFor(showInactive ? "inactive" : "active", f.slug)}
             className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
               (plan ?? "") === f.slug ? "text-black" : "bg-white/5 text-neutral-300 border border-white/10 hover:bg-white/10"
             }`}
@@ -93,7 +124,7 @@ export default async function AdminMembersPage({
           </table>
         </div>
       ) : (
-        <p className="text-sm text-neutral-500">No members yet.</p>
+        <p className="text-sm text-neutral-500">{showInactive ? "No inactive members." : "No active members."}</p>
       )}
     </main>
   )
