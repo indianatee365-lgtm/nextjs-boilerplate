@@ -9,6 +9,11 @@ import { cancelBooking, blockTime, confirmBookingManually, rescheduleBooking, re
 import RefundControl from "./RefundControl"
 import { withSenderId } from "@/lib/telnyx/sender-id"
 
+// The text box starts with Jerrod's intro already typed (2026-11-28), so what
+// he sees in the box is what goes out and what shows in the SMS thread. The
+// Sir/Ma'am buttons swap the greeting without retyping on a phone.
+const smsIntro = (title: "Sir" | "Ma'am") => `Hey ${title} - this is jerrod from Tee365. `
+
 // Who added the extra time. Admin extensions are free and tracked in
 // admin_extension_minutes; everything else in extension_minutes is time the
 // customer paid for, and extension_revenue is what they paid.
@@ -196,7 +201,7 @@ export default function BookingsManager({
   // opened, so a half-typed message or a stale "Sent" never carries over onto
   // someone else's booking.
   useEffect(() => {
-    setSmsBody("")
+    setSmsBody(smsIntro("Sir"))
     setSmsNote(null)
     setExtendError(null)
   }, [detailBooking?.id])
@@ -224,7 +229,7 @@ export default function BookingsManager({
     startTransition(async () => {
       try {
         await sendBookingSms(bookingId, body)
-        setSmsBody("")
+        setSmsBody(smsIntro("Sir"))
         setSmsNote({ ok: true, text: "Sent" })
         router.refresh()
       } catch (err) {
@@ -1315,11 +1320,25 @@ export default function BookingsManager({
                           They didn&apos;t opt in to marketing texts. Keep this about their booking.
                         </p>
                       )}
+                      <div className="mb-1 flex gap-1">
+                        {(["Sir", "Ma'am"] as const).map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() =>
+                              setSmsBody((b) => (/^Hey (Sir|Ma'am)\b/.test(b) ? b.replace(/^Hey (Sir|Ma'am)\b/, `Hey ${t}`) : smsIntro(t) + b))
+                            }
+                            className={`rounded-md border px-2 py-0.5 text-xs ${smsBody.startsWith(`Hey ${t} `) ? "border-brand/50 bg-brand/15 text-white" : "border-white/10 text-neutral-400 hover:text-white"}`}
+                          >
+                            {t}
+                          </button>
+                        ))}
+                      </div>
                       <textarea
                         value={smsBody}
                         onChange={(e) => setSmsBody(e.target.value)}
                         rows={3}
-                        placeholder="Hey Sir - this is jerrod from Tee365..."
+                        placeholder="Hey Sir - this is jerrod from Tee365."
                         className="w-full rounded-lg border border-white/10 bg-black/30 p-2 text-sm text-white placeholder:text-neutral-600"
                       />
                       {smsBody.trim() && withSenderId(smsBody) !== smsBody.trim() && (
@@ -1328,7 +1347,7 @@ export default function BookingsManager({
                         </p>
                       )}
                       <button
-                        disabled={isPending || !smsBody.trim()}
+                        disabled={isPending || !smsBody.trim() || smsBody.trim() === smsIntro("Sir").trim() || smsBody.trim() === smsIntro("Ma'am").trim()}
                         onClick={() => handleSendSms(detailBooking.id)}
                         className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 py-2 text-sm font-medium text-neutral-200 transition hover:border-brand/40 hover:bg-brand/10 hover:text-white disabled:opacity-40"
                       >
