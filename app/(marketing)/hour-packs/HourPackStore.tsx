@@ -7,6 +7,8 @@ import { Elements, PaymentElement, useStripe, useElements } from "@stripe/react-
 import { ArrowLeft } from "lucide-react"
 import { HOUR_PACKS, HOUR_PACK_VALID_MONTHS, REGULAR_RATE_HIGH, REGULAR_RATE_LOW, maxSavings, packPriceCents } from "@/lib/hour-packs/packs"
 import { clarityPaid } from "@/lib/clarity"
+import { DeliverWhen, type DeliverMode } from "@/app/components/gifts/DeliverWhen"
+import { deliverDateLabel, GIFT_DELIVER_TIME_LABEL } from "@/lib/gifts/deliver-date"
 
 const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!)
 const fmt = (cents: number) => `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`
@@ -19,6 +21,8 @@ interface Order {
   recipientName: string
   recipientEmail: string
   senderName: string
+  /** YYYY-MM-DD for a dated gift, or null for right away. */
+  deliverOn: string | null
   credited: boolean
   /** What the server charges. Can differ from the page if the sale ended while it was open. */
   amountCents: number
@@ -76,6 +80,7 @@ function PaymentStep({ order, onBack, saleLive }: { order: Order; onBack: () => 
           <>
             <div className="flex justify-between"><span className="text-neutral-400">To</span><span className="text-white">{order.recipientName}</span></div>
             <div className="flex justify-between"><span className="text-neutral-400">Code emailed to</span><span className="text-white">{order.recipientEmail}</span></div>
+            <div className="flex justify-between"><span className="text-neutral-400">Arrives</span><span className="text-white">{order.deliverOn ? `${deliverDateLabel(order.deliverOn)}, ${GIFT_DELIVER_TIME_LABEL}` : "Right away"}</span></div>
             <div className="flex justify-between"><span className="text-neutral-400">From</span><span className="text-white">{order.senderName}</span></div>
           </>
         ) : order.credited ? (
@@ -110,15 +115,19 @@ export function HourPackStore({ signedInName, signedInEmail, saleLive }: { signe
   const [recipientEmail, setRecipientEmail] = useState("")
   const [senderName, setSenderName] = useState(signedInName ?? "")
   const [buyerEmail, setBuyerEmail] = useState("")
+  const [deliverMode, setDeliverMode] = useState<DeliverMode>("now")
+  const [deliverOn, setDeliverOn] = useState("")
   const [submitted, setSubmitted] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [clientSecret, setClientSecret] = useState<string | null>(null)
   const [order, setOrder] = useState<Order | null>(null)
 
-  const needsBuyerEmail = mode === "self" && !signedInEmail
-  const valid = senderName.trim() !== "" &&
-    (mode === "gift" ? recipientName.trim() !== "" && recipientEmail.trim() !== "" : !needsBuyerEmail || buyerEmail.trim() !== "")
+  // Gifts need it too now, for the "your gift is scheduled" confirmation.
+  const needsBuyerEmail = !signedInEmail
+  const deliverOnValue = mode === "gift" && deliverMode === "date" ? deliverOn : null
+  const valid = senderName.trim() !== "" && (!needsBuyerEmail || buyerEmail.trim() !== "") &&
+    (mode === "gift" ? recipientName.trim() !== "" && recipientEmail.trim() !== "" && (deliverMode === "now" || deliverOn !== "") : true)
 
   async function handleContinue(e: React.FormEvent) {
     e.preventDefault()
@@ -133,12 +142,13 @@ export function HourPackStore({ signedInName, signedInEmail, saleLive }: { signe
         body: JSON.stringify({
           packId, mode, senderName: senderName.trim(),
           recipientName: recipientName.trim(), recipientEmail: recipientEmail.trim(), buyerEmail: buyerEmail.trim(),
+          deliverOn: deliverOnValue ?? "",
         }),
       })
       const data = await res.json()
       if (!res.ok) { setError(data.error ?? "Something went wrong"); return }
       setOrder({
-        packId, mode, senderName: senderName.trim(), credited: Boolean(data.credited),
+        packId, mode, senderName: senderName.trim(), credited: Boolean(data.credited), deliverOn: deliverOnValue,
         amountCents: Number(data.amountCents),
         recipientName: mode === "gift" ? recipientName.trim() : senderName.trim(),
         recipientEmail: mode === "gift" ? recipientEmail.trim() : (signedInEmail ?? buyerEmail.trim()),
@@ -217,6 +227,18 @@ export function HourPackStore({ signedInName, signedInEmail, saleLive }: { signe
               ? <p className="mt-1 text-xs text-red-400">Recipient email is required</p>
               : <p className="mt-1 text-xs text-neutral-500">We email them a code to add the hours to their account.</p>}
           </div>
+          <div className="sm:col-span-2">
+            <DeliverWhen mode={deliverMode} setMode={setDeliverMode} date={deliverOn} setDate={setDeliverOn} submitted={submitted} />
+          </div>
+          {needsBuyerEmail && (
+            <div className="sm:col-span-2">
+              <label className="label" htmlFor="hpGiftBuyerEmail">Your email</label>
+              <input id="hpGiftBuyerEmail" type="email" value={buyerEmail} onChange={(e) => setBuyerEmail(e.target.value)} placeholder="you@example.com" className="input mt-1" />
+              {submitted && buyerEmail.trim() === ""
+                ? <p className="mt-1 text-xs text-red-400">Your email is required</p>
+                : <p className="mt-1 text-xs text-neutral-500">So we can confirm your gift.</p>}
+            </div>
+          )}
         </div>
       ) : signedInEmail ? (
         <p className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-neutral-300">

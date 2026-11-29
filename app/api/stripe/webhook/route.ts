@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
+import { scheduleGiftDelivery, sendGiftScheduledNotice } from "@/lib/gifts/delivery"
+import { deliverDateLabel } from "@/lib/gifts/deliver-date"
 import { messReminderFor } from "@/lib/bookings/mess-reminder"
 import { applyGroupReschedule } from "@/lib/bookings/group-changes"
 import { getBookingGroup } from "@/lib/bookings/group"
@@ -154,7 +156,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (_pi.metadata?.type === "gift_card") {
-      const { recipientName, recipientEmail, senderName, amountCents, senderEmail, bonusTo } = _pi.metadata
+      const { recipientName, recipientEmail, senderName, amountCents, senderEmail, bonusTo, deliverOn } = _pi.metadata
       const amount = parseInt(amountCents) / 100
       const code = generateGiftCardCode()
       const { error: insertError } = await supabase.from("gift_cards").insert({
@@ -168,7 +170,28 @@ export async function POST(request: NextRequest) {
         await notifyOwner(`ALERT Gift card DB insert FAILED, pi=${_pi.id} to=${recipientEmail} $${amount}. Customer paid, fix immediately.`)
         return NextResponse.json({ received: true })
       }
-      if (!insertError) {
+      if (deliverOn) {
+        // Dated gift (lib/gifts): the card exists now (made here, or by the
+        // success page if it loaded first); only the email waits for its day.
+        const cardCode = insertError
+          ? (await supabase.from("gift_cards").select("code").eq("stripe_payment_id", _pi.id).maybeSingle()).data?.code
+          : code
+        if (cardCode) {
+          const queued = await scheduleGiftDelivery(supabase, {
+            kind: "gift_card", stripePaymentId: _pi.id, deliverOn, recipientEmail, buyerEmail: senderEmail,
+            email: { template: "gift_card", args: { recipientEmail, recipientName, senderName, code: cardCode, amount } },
+          })
+          if (queued) {
+            if (senderEmail) {
+              await sendGiftScheduledNotice(supabase, {
+                buyerEmail: senderEmail, buyerName: senderName, recipientName, recipientEmail,
+                what: `a $${amount} Tee365 gift card`, code: cardCode, deliverOn,
+              })
+            }
+            await notifyOwner(`Gift card $${amount} from ${senderName} to ${recipientName} (code=${cardCode}), arrives ${deliverDateLabel(deliverOn)}`)
+          }
+        }
+      } else if (!insertError) {
         const emailErr = await sendGiftCardEmail({ recipientEmail, recipientName, senderName, code, amount }).then(() => null).catch((e: unknown) => String(e))
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         await (supabase as any).from("admin_logs").insert({
@@ -184,7 +207,7 @@ export async function POST(request: NextRequest) {
       // Black Friday weekend bonus card (lib/promos). Runs even when the card
       // above already existed, and is itself keyed on the payment.
       await issueHolidayBonusCard(supabase, { id: _pi.id, created: _pi.created },
-        { amount, recipientName, recipientEmail, senderName, senderEmail, bonusTo })
+        { amount, recipientName, recipientEmail, senderName, senderEmail, bonusTo, deliverOn })
       return NextResponse.json({ received: true })
     }
 
@@ -194,6 +217,7 @@ export async function POST(request: NextRequest) {
       await fulfillHourPack(supabase, { id: _pi.id, amount_received: _pi.amount_received }, {
         packId: m.packId, mode: m.mode === "gift" ? "gift" : "self", userId: m.userId || undefined,
         recipientName: m.recipientName, recipientEmail: m.recipientEmail, senderName: m.senderName,
+        buyerEmail: m.buyerEmail || undefined, deliverOn: m.deliverOn || undefined,
       })
       return NextResponse.json({ received: true })
     }

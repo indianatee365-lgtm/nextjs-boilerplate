@@ -2,6 +2,8 @@ import { randomBytes } from "crypto"
 import { sendFounderMessage } from "@/lib/resend/email"
 import { logEvent, logFailure, notifyOwner } from "@/lib/observability/notify"
 import { findPack, packExpiry } from "@/lib/hour-packs/packs"
+import { scheduleGiftDelivery, sendGiftScheduledNotice } from "@/lib/gifts/delivery"
+import { deliverAt, deliverDateLabel } from "@/lib/gifts/deliver-date"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = any
@@ -26,6 +28,10 @@ export interface HourPackMeta {
   recipientName: string
   recipientEmail: string
   senderName: string
+  /** Gift buyer's email (gift mode, since 2026-11-28). */
+  buyerEmail?: string
+  /** YYYY-MM-DD: email the gift that morning instead of right away. */
+  deliverOn?: string
 }
 
 /**
@@ -39,7 +45,9 @@ export async function fulfillHourPack(db: Db, pi: { id: string; amount_received:
       `ALERT Hour pack payment ${pi.id} has an unknown pack (${meta.packId}). Customer paid, fix by hand.`)
     return
   }
-  const expires = packExpiry()
+  // A dated gift's 6 months start on its delivery day, not the purchase day.
+  const dated = meta.mode === "gift" && meta.deliverOn ? meta.deliverOn : null
+  const expires = packExpiry(dated ? deliverAt(dated) : new Date())
   const credited = meta.mode === "self" && Boolean(meta.userId)
   const code = credited ? null : randomBytes(6).toString("hex").toUpperCase().match(/.{4}/g)!.join("-")
   const label = `${pack.hours}-hour pack`
@@ -57,7 +65,7 @@ export async function fulfillHourPack(db: Db, pi: { id: string; amount_received:
     stripe_payment_id: pi.id,
     amount_paid: pi.amount_received / 100,
     buyer_name: meta.senderName,
-    buyer_email: meta.mode === "gift" ? null : meta.recipientEmail,
+    buyer_email: meta.mode === "gift" ? meta.buyerEmail ?? null : meta.recipientEmail,
   })
   if (error) {
     if ((error as { code?: string }).code === "23505") return // already fulfilled
@@ -81,7 +89,7 @@ export async function fulfillHourPack(db: Db, pi: { id: string; amount_received:
         ctaText: "Book a bay", ctaUrl: "https://tee365.org/book", kind: "hour-pack",
       })
     } else if (meta.mode === "gift") {
-      await sendFounderMessage({
+      const giftEmail = {
         to: meta.recipientEmail, firstName: meta.recipientName,
         subject: `${meta.senderName} sent you ${pack.hours} hours of golf at Tee365`,
         heading: `${pack.hours} hours of golf, from ${meta.senderName}`,
@@ -92,7 +100,21 @@ export async function fulfillHourPack(db: Db, pi: { id: string; amount_received:
           `Good through ${useBy}.`,
         ],
         ctaText: "Redeem your hours", ctaUrl: "https://tee365.org/account", kind: "hour-pack",
-      })
+      }
+      if (dated) {
+        const queued = await scheduleGiftDelivery(db, {
+          kind: "hour_pack", stripePaymentId: pi.id, deliverOn: dated, recipientEmail: meta.recipientEmail,
+          buyerEmail: meta.buyerEmail ?? null, email: { template: "founder", args: giftEmail },
+        })
+        if (queued && meta.buyerEmail) {
+          await sendGiftScheduledNotice(db, {
+            buyerEmail: meta.buyerEmail, buyerName: meta.senderName, recipientName: meta.recipientName,
+            recipientEmail: meta.recipientEmail, what: `${pack.hours} hours of golf`, code, deliverOn: dated,
+          })
+        }
+      } else {
+        await sendFounderMessage(giftEmail)
+      }
     } else {
       await sendFounderMessage({
         to: meta.recipientEmail, firstName: meta.recipientName,
@@ -113,5 +135,5 @@ export async function fulfillHourPack(db: Db, pi: { id: string; amount_received:
   }
 
   await logEvent(db, "hour-pack-sold", `pi=${pi.id} pack=${pack.id} mode=${meta.mode} to=${meta.recipientEmail}${code ? ` code=${code}` : " credited"}`)
-  await notifyOwner(`Hour pack sold: ${label} $${(pi.amount_received / 100).toFixed(2)}, ${meta.mode === "gift" ? `gift from ${meta.senderName} to ${meta.recipientName}` : `for ${meta.recipientName}`}`)
+  await notifyOwner(`Hour pack sold: ${label} $${(pi.amount_received / 100).toFixed(2)}, ${meta.mode === "gift" ? `gift from ${meta.senderName} to ${meta.recipientName}${dated ? `, arrives ${deliverDateLabel(dated)}` : ""}` : `for ${meta.recipientName}`}`)
 }

@@ -4,6 +4,7 @@ import { logFailure } from "@/lib/observability/notify"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { checkoutRatelimit } from "@/lib/ratelimit"
 import { findPack, packPriceCents } from "@/lib/hour-packs/packs"
+import { parseDeliverOn } from "@/lib/gifts/deliver-date"
 
 function getStripe() {
   return new Stripe(process.env.STRIPE_SECRET_KEY!, {
@@ -35,11 +36,24 @@ export async function POST(request: NextRequest) {
     let recipientName: string
     let recipientEmail: string
     let userId: string | undefined
+    let deliverOn: string | null = null
+    let giftBuyerEmail: string | undefined
     if (mode === "gift") {
       recipientName = String(body.recipientName ?? "").trim()
       recipientEmail = String(body.recipientEmail ?? "").trim()
       if (!recipientName || !EMAIL_RE.test(recipientEmail)) {
         return NextResponse.json({ error: "Recipient name and a valid email are required" }, { status: 400 })
+      }
+      // Buyer's email, for the "your gift is scheduled" confirmation (2026-11-28).
+      giftBuyerEmail = user?.email ?? String(body.buyerEmail ?? "").trim()
+      if (!EMAIL_RE.test(giftBuyerEmail)) {
+        return NextResponse.json({ error: "Your email is required" }, { status: 400 })
+      }
+      // Optional delivery date (lib/gifts): empty = email it right away.
+      try {
+        deliverOn = parseDeliverOn(body.deliverOn)
+      } catch (e) {
+        return NextResponse.json({ error: e instanceof Error ? e.message : "Pick a valid delivery date" }, { status: 400 })
       }
     } else if (user?.email) {
       userId = user.id
@@ -66,6 +80,8 @@ export async function POST(request: NextRequest) {
         recipientName,
         recipientEmail,
         senderName,
+        ...(giftBuyerEmail ? { buyerEmail: giftBuyerEmail } : {}),
+        ...(deliverOn ? { deliverOn } : {}),
       },
       description: `Tee365 ${pack.hours}-hour pack${mode === "gift" ? ` for ${recipientName}` : ""}`,
     })

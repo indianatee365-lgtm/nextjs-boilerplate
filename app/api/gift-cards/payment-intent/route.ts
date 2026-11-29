@@ -5,6 +5,7 @@ import { logFailure } from "@/lib/observability/notify"
 import { createServiceClient } from "@/lib/supabase/server"
 import { checkoutRatelimit } from "@/lib/ratelimit"
 import { getDiscount, effectivePercent } from "@/lib/admin/discounts"
+import { parseDeliverOn } from "@/lib/gifts/deliver-date"
 
 function getStripe() {
   return new Stripe(process.env.STRIPE_SECRET_KEY!, {
@@ -18,7 +19,7 @@ export async function POST(request: NextRequest) {
     const { success } = await checkoutRatelimit.limit(ip)
     if (!success) return NextResponse.json({ error: "Too many requests" }, { status: 429 })
 
-    const { amountCents, recipientName, recipientEmail, senderName, senderEmail, bonusTo } = await request.json()
+    const { amountCents, recipientName, recipientEmail, senderName, senderEmail, bonusTo, deliverOn } = await request.json()
 
     if (!amountCents || !recipientName || !recipientEmail || !senderName) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 })
@@ -30,6 +31,13 @@ export async function POST(request: NextRequest) {
     }
     if (typeof amountCents !== "number" || amountCents < 1000 || amountCents > 50000) {
       return NextResponse.json({ error: "Amount must be between $10 and $500" }, { status: 400 })
+    }
+    // Optional delivery date (lib/gifts): empty = email it right away.
+    let deliverOnKey: string | null
+    try {
+      deliverOnKey = parseDeliverOn(deliverOn)
+    } catch (e) {
+      return NextResponse.json({ error: e instanceof Error ? e.message : "Pick a valid delivery date" }, { status: 400 })
     }
 
     // Admin-controlled sale (see /admin/discounts). amountCents stays the
@@ -55,6 +63,7 @@ export async function POST(request: NextRequest) {
         senderEmail: buyerEmail,
         bonusTo: bonusTo === "gift" ? "gift" : "me",
         amountCents: String(amountCents),
+        ...(deliverOnKey ? { deliverOn: deliverOnKey } : {}),
       },
       receipt_email: buyerEmail,
       description: `Tee365 Gift Card $${(amountCents / 100).toFixed(2)} for ${recipientName}`,

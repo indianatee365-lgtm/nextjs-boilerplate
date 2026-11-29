@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation"
+import { deliverDateLabel, GIFT_DELIVER_TIME_LABEL } from "@/lib/gifts/deliver-date"
 import Link from "next/link"
 import Stripe from "stripe"
 import { findPack } from "@/lib/hour-packs/packs"
@@ -30,16 +31,19 @@ export default async function HourPackSuccessPage({
 
   const pack = findPack(pi.metadata.packId)
   const hours = pack?.hours ?? 0
-  const { mode, userId, recipientName, recipientEmail } = pi.metadata
+  const { mode, userId, recipientName, recipientEmail, deliverOn } = pi.metadata
+  const arrives = mode === "gift" && deliverOn ? `${deliverDateLabel(deliverOn)} at ${GIFT_DELIVER_TIME_LABEL} Eastern` : null
 
   return (
     <main className="mx-auto max-w-lg px-4 py-16 text-center">
       <div className="rounded-2xl border border-green-500/30 bg-green-500/10 px-8 py-10 mb-6">
         <h1 className="text-2xl font-bold text-white mb-2">
-          {mode === "gift" ? `${hours} hours on the way to ${recipientName}` : `${hours} hours, all yours`}
+          {arrives ? `${hours} hours for ${recipientName}, scheduled` : mode === "gift" ? `${hours} hours on the way to ${recipientName}` : `${hours} hours, all yours`}
         </h1>
         <p className="text-neutral-300">
-          {mode === "gift"
+          {arrives
+            ? <>We&apos;ll email {recipientName} a code at <strong className="text-white">{recipientEmail}</strong> on <strong className="text-white">{arrives}</strong>. Nothing goes out before then. We just sent you a confirmation.</>
+            : mode === "gift"
             ? <>We emailed {recipientName} a code at <strong className="text-white">{recipientEmail}</strong>. They add it under Free hours on their Tee365 account.</>
             : userId
               ? <>The hours are on your account and apply automatically when you book. A receipt is on its way to <strong className="text-white">{recipientEmail}</strong>.</>

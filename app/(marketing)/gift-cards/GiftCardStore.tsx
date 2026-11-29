@@ -7,6 +7,8 @@ import { loadStripe } from "@stripe/stripe-js"
 import { Elements, PaymentElement, useStripe, useElements } from "@stripe/react-stripe-js"
 import { ArrowLeft } from "lucide-react"
 import { bonusFor, BONUS_RULES_TEXT } from "@/lib/promos/holiday-bonus-rules"
+import { DeliverWhen, type DeliverMode } from "@/app/components/gifts/DeliverWhen"
+import { deliverDateLabel, GIFT_DELIVER_TIME_LABEL } from "@/lib/gifts/deliver-date"
 
 const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!)
 const PRESETS = [25, 50, 100]
@@ -19,6 +21,8 @@ interface GiftCardDetails {
   senderName: string
   senderEmail: string
   bonusTo: "me" | "gift"
+  /** YYYY-MM-DD to email it that morning, or null for right away. */
+  deliverOn: string | null
   /** From the server: whether this payment gets the Black Friday bonus. */
   bonusLive: boolean
 }
@@ -82,6 +86,7 @@ function PaymentStep({ details, onBack, discountPercent, bonusLive }: { details:
         )}
         <div className="flex justify-between"><span className="text-neutral-400">To</span><span className="text-white">{details.recipientName}</span></div>
         <div className="flex justify-between"><span className="text-neutral-400">Delivered to</span><span className="text-white">{details.recipientEmail}</span></div>
+        <div className="flex justify-between"><span className="text-neutral-400">Arrives</span><span className="text-white">{details.deliverOn ? `${deliverDateLabel(details.deliverOn)}, ${GIFT_DELIVER_TIME_LABEL}` : "Right away"}</span></div>
         <div className="flex justify-between"><span className="text-neutral-400">From</span><span className="text-white">{details.senderName}</span></div>
         <div className="flex justify-between"><span className="text-neutral-400">Receipt to</span><span className="text-white">{details.senderEmail}</span></div>
       </div>
@@ -113,6 +118,8 @@ export function PurchaseForm({ discountPercent = 0, bonusLive = false }: { disco
   const [senderName, setSenderName] = useState("")
   const [senderEmail, setSenderEmail] = useState("")
   const [bonusTo, setBonusTo] = useState<"me" | "gift">("me")
+  const [deliverMode, setDeliverMode] = useState<DeliverMode>("now")
+  const [deliverOn, setDeliverOn] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [submitted, setSubmitted] = useState(false)
@@ -121,6 +128,8 @@ export function PurchaseForm({ discountPercent = 0, bonusLive = false }: { disco
   const valid = effectiveAmount >= 10 && effectiveAmount <= 500
     && recipientName.trim().length > 0 && recipientEmail.trim().length > 0 && senderName.trim().length > 0
     && senderEmail.trim().length > 0
+    && (deliverMode === "now" || deliverOn !== "")
+  const deliverOnValue = deliverMode === "date" ? deliverOn : null
   const bonusAmount = bonusLive && effectiveAmount > 0 ? bonusFor(effectiveAmount) : 0
 
   async function handleContinue(e: React.FormEvent) {
@@ -134,11 +143,11 @@ export function PurchaseForm({ discountPercent = 0, bonusLive = false }: { disco
       const res = await fetch("/api/gift-cards/payment-intent", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amountCents, recipientName: recipientName.trim(), recipientEmail: recipientEmail.trim(), senderName: senderName.trim(), senderEmail: senderEmail.trim(), bonusTo }),
+        body: JSON.stringify({ amountCents, recipientName: recipientName.trim(), recipientEmail: recipientEmail.trim(), senderName: senderName.trim(), senderEmail: senderEmail.trim(), bonusTo, deliverOn: deliverOnValue ?? "" }),
       })
       const data = await res.json()
       if (!res.ok) { setError(data.error ?? "Something went wrong"); return }
-      setDetails({ amountCents, recipientName: recipientName.trim(), recipientEmail: recipientEmail.trim(), senderName: senderName.trim(), senderEmail: senderEmail.trim(), bonusTo, bonusLive: Boolean(data.bonusLive) })
+      setDetails({ amountCents, recipientName: recipientName.trim(), recipientEmail: recipientEmail.trim(), senderName: senderName.trim(), senderEmail: senderEmail.trim(), bonusTo, deliverOn: deliverOnValue, bonusLive: Boolean(data.bonusLive) })
       setClientSecret(data.clientSecret)
       clarityEvent("giftcard_checkout")
       setStep("payment")
@@ -213,6 +222,7 @@ export function PurchaseForm({ discountPercent = 0, bonusLive = false }: { disco
           )}
         </div>
       </div>
+      <DeliverWhen mode={deliverMode} setMode={setDeliverMode} date={deliverOn} setDate={setDeliverOn} submitted={submitted} />
       <div>
         <label className="label" htmlFor="senderName">Your name</label>
         <input id="senderName" type="text" value={senderName} onChange={(e) => setSenderName(e.target.value)}

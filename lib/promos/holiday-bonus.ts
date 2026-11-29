@@ -1,6 +1,7 @@
 import { randomBytes } from "crypto"
 import { sendGiftCardEmail } from "@/lib/resend/email"
 import { logEvent, logFailure } from "@/lib/observability/notify"
+import { scheduleGiftDelivery } from "@/lib/gifts/delivery"
 import { BONUS_DAYS, BONUS_EXPIRES, BONUS_RULES_TEXT, BONUS_VALID_FROM, bonusFor, isBonusLive } from "@/lib/promos/holiday-bonus-rules"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -16,7 +17,7 @@ type Db = any
 export async function issueHolidayBonusCard(
   db: Db,
   pi: { id: string; created: number },
-  card: { amount: number; recipientName: string; recipientEmail: string; senderName: string; senderEmail?: string; bonusTo?: string },
+  card: { amount: number; recipientName: string; recipientEmail: string; senderName: string; senderEmail?: string; bonusTo?: string; deliverOn?: string },
 ): Promise<void> {
   if (!isBonusLive(new Date(pi.created * 1000))) return
   const bonus = bonusFor(card.amount)
@@ -48,17 +49,27 @@ export async function issueHolidayBonusCard(
       `Black Friday bonus card NOT created for a $${card.amount} gift card (bonus for ${toEmail}). Issue a $${bonus} card by hand.`)
     return
   }
-  try {
-    await sendGiftCardEmail({
-      recipientEmail: toEmail,
-      recipientName: toName,
-      senderName: toBuyer ? "Tee365" : card.senderName,
-      code,
-      amount: bonus,
-      note: toBuyer
-        ? `Thanks for buying a gift card. This Black Friday bonus card is yours to keep. ${BONUS_RULES_TEXT}`
-        : `This is a Black Friday bonus card that came with your gift. ${BONUS_RULES_TEXT}`,
+  const emailArgs = {
+    recipientEmail: toEmail,
+    recipientName: toName,
+    senderName: toBuyer ? "Tee365" : card.senderName,
+    code,
+    amount: bonus,
+    note: toBuyer
+      ? `Thanks for buying a gift card. This Black Friday bonus card is yours to keep. ${BONUS_RULES_TEXT}`
+      : `This is a Black Friday bonus card that came with your gift. ${BONUS_RULES_TEXT}`,
+  }
+  // A bonus that rides with a dated gift waits for the gift's day (lib/gifts).
+  if (!toBuyer && card.deliverOn) {
+    await scheduleGiftDelivery(db, {
+      kind: "gift_card", stripePaymentId: `${pi.id}-bonus`, deliverOn: card.deliverOn, recipientEmail: toEmail,
+      buyerEmail: card.senderEmail ?? null, email: { template: "gift_card", args: emailArgs },
     })
+    await logEvent(db, "gift-card-bonus-created", `code=${code} to=${toEmail} amt=$${bonus} gifted on=${card.deliverOn} pi=${pi.id}`)
+    return
+  }
+  try {
+    await sendGiftCardEmail(emailArgs)
     await logEvent(db, "gift-card-bonus-created", `code=${code} to=${toEmail} amt=$${bonus} ${toBuyer ? "kept" : "gifted"} pi=${pi.id}`)
   } catch (e) {
     await logFailure(db, "gift-card-bonus-email-FAILED", `code=${code} to=${toEmail} err=${String(e).slice(0, 200)}`,

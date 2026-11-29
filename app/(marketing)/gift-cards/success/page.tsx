@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation"
+import { deliverDateLabel, GIFT_DELIVER_TIME_LABEL } from "@/lib/gifts/deliver-date"
 import Link from "next/link"
 import Stripe from "stripe"
 import { createServiceClient } from "@/lib/supabase/server"
@@ -32,7 +33,8 @@ export default async function GiftCardSuccessPage({
 
   if (pi.status !== "succeeded" || pi.metadata?.type !== "gift_card") redirect("/gift-cards")
 
-  const { recipientName, recipientEmail, senderName, amountCents, senderEmail, bonusTo } = pi.metadata!
+  const { recipientName, recipientEmail, senderName, amountCents, senderEmail, bonusTo, deliverOn } = pi.metadata!
+  const arrives = deliverOn ? `${deliverDateLabel(deliverOn)} at ${GIFT_DELIVER_TIME_LABEL} Eastern` : null
   const amount = parseInt(amountCents) / 100
   const bonus = isBonusLive(new Date(pi.created * 1000)) ? bonusFor(amount) : 0
   const bonusEmail = bonusTo !== "gift" && senderEmail ? senderEmail : recipientEmail
@@ -72,13 +74,15 @@ export default async function GiftCardSuccessPage({
     <main className="mx-auto max-w-lg px-4 py-16 text-center">
       <div className="rounded-2xl border border-green-500/30 bg-green-500/10 px-8 py-10 mb-6">
         <p className="text-4xl mb-4">🎁</p>
-        <h1 className="text-2xl font-bold text-white mb-2">Gift card sent!</h1>
+        <h1 className="text-2xl font-bold text-white mb-2">{arrives ? "Gift card scheduled!" : "Gift card sent!"}</h1>
         <p className="text-neutral-400 mb-8">
-          A ${amount.toFixed(2)} gift card has been emailed to <strong className="text-white">{recipientEmail}</strong>.
+          {arrives
+            ? <>A ${amount.toFixed(2)} gift card will be emailed to <strong className="text-white">{recipientEmail}</strong> on <strong className="text-white">{arrives}</strong>. Nothing goes out before then.</>
+            : <>A ${amount.toFixed(2)} gift card has been emailed to <strong className="text-white">{recipientEmail}</strong>.</>}
         </p>
         {bonus > 0 && (
           <p className="text-neutral-300 -mt-4 mb-8 text-sm">
-            Plus a ${bonus} Black Friday bonus card, emailed to <strong className="text-white">{bonusEmail}</strong>. {BONUS_RULES_TEXT}
+            Plus a ${bonus} Black Friday bonus card, emailed to <strong className="text-white">{bonusEmail}</strong>{arrives && bonusEmail === recipientEmail ? " with the gift" : ""}. {BONUS_RULES_TEXT}
           </p>
         )}
         <div className="bg-black/30 rounded-xl px-6 py-5 mb-4">
