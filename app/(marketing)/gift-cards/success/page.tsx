@@ -77,8 +77,8 @@ export default async function GiftCardSuccessPage({
         <h1 className="text-2xl font-bold text-white mb-2">{arrives ? "Gift card scheduled!" : "Gift card sent!"}</h1>
         <p className="text-neutral-400 mb-8">
           {arrives
-            ? <>A ${amount.toFixed(2)} gift card will be emailed to <strong className="text-white">{recipientEmail}</strong> on <strong className="text-white">{arrives}</strong>. Nothing goes out before then.</>
-            : <>A ${amount.toFixed(2)} gift card has been emailed to <strong className="text-white">{recipientEmail}</strong>.</>}
+            ? <>A ${amount.toFixed(2)} gift card will be emailed to <strong className="text-white">{recipientEmail}</strong> on <strong className="text-white">{arrives}</strong>. Nothing is sent to them before then. We emailed you a confirmation{senderEmail ? <> at <strong className="text-white">{senderEmail}</strong></> : null}, and we&apos;ll email you again the moment it&apos;s delivered.</>
+            : <>A ${amount.toFixed(2)} gift card is being emailed to <strong className="text-white">{recipientEmail}</strong> right now.{senderEmail && senderEmail.toLowerCase() !== recipientEmail.toLowerCase() ? <> We&apos;ll email you at <strong className="text-white">{senderEmail}</strong> once it&apos;s delivered.</> : null}</>}
         </p>
         {bonus > 0 && (
           <p className="text-neutral-300 -mt-4 mb-8 text-sm">

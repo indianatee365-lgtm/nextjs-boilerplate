@@ -12,9 +12,49 @@ type Db = any
  * at 7 AM Eastern on the chosen day. One row per payment (unique
  * stripe_payment_id), so a webhook retry can't schedule it twice.
  */
-export type GiftEmail =
+export type GiftEmail = (
   | { template: "gift_card"; args: Parameters<typeof sendGiftCardEmail>[0] }
   | { template: "founder"; args: Parameters<typeof sendFounderMessage>[0] }
+) & {
+  /** When set, the buyer is told once the gift has been delivered. */
+  notice?: { buyerName: string; recipientName: string; what: string }
+}
+
+export interface DeliveredNotice {
+  buyerEmail: string
+  buyerName: string
+  recipientName: string
+  recipientEmail: string
+  what: string // "a $100 Tee365 gift card", "10 hours of golf"
+  /** True when it went out on a date the buyer picked. */
+  scheduled: boolean
+}
+
+/**
+ * Tells the buyer their gift just reached the recipient's inbox (right-away
+ * gifts and dated ones alike). Skipped when they bought it for themselves.
+ * Best effort: never throws.
+ */
+export async function sendGiftDeliveredNotice(db: Db, n: DeliveredNotice): Promise<void> {
+  if (n.buyerEmail.trim().toLowerCase() === n.recipientEmail.trim().toLowerCase()) return
+  try {
+    await sendFounderMessage({
+      to: n.buyerEmail,
+      firstName: n.buyerName,
+      subject: `Your gift was delivered to ${n.recipientName}`,
+      heading: "Your gift was delivered",
+      paragraphs: [
+        `We just emailed ${n.recipientName} (${n.recipientEmail}) ${n.what} from you${n.scheduled ? ", right on schedule" : ""}.`,
+        "If they can't find it, ask them to check spam or promotions for an email from Tee365. Or just reply here and we'll resend it.",
+      ],
+      replyTo: "info@tee365.org",
+      kind: "gift-delivered",
+    })
+  } catch (e) {
+    await logFailure(db, "gift-delivered-notice-FAILED", `to=${n.buyerEmail} err=${String(e).slice(0, 200)}`,
+      `The "your gift was delivered" email to ${n.buyerEmail} failed. The gift itself did go out to ${n.recipientEmail}.`)
+  }
+}
 
 async function sendGiftEmail(email: GiftEmail): Promise<void> {
   if (email.template === "gift_card") await sendGiftCardEmail(email.args)
@@ -70,8 +110,9 @@ export async function sendGiftScheduledNotice(db: Db, n: {
       subject: `Your gift for ${n.recipientName} arrives ${deliverDateLabel(n.deliverOn)}`,
       heading: "Your gift is scheduled",
       paragraphs: [
-        `Thanks! We'll email ${n.recipientName} (${n.recipientEmail}) ${n.what} from you on ${when}. Nothing goes out before then.`,
-        ...(n.code ? [`Want to hand it over in person too? Their code is ${n.code}. It works now, so keep it somewhere safe.`] : []),
+        `Thanks! Here's exactly what happens: on ${when}, we email ${n.recipientName} (${n.recipientEmail}) ${n.what} from you. Nothing is sent to them before then.`,
+        "We'll email you again the moment it's delivered.",
+        ...(n.code ? [`Want to hand it over in person instead? Their code is ${n.code}. It already works, so keep it somewhere safe.`] : []),
         "Need to change the date or the email address? Just reply to this email.",
       ],
       replyTo: "info@tee365.org",
@@ -83,7 +124,7 @@ export async function sendGiftScheduledNotice(db: Db, n: {
   }
 }
 
-type DueRow = { id: string; kind: string; stripe_payment_id: string; recipient_email: string; attempts: number; payload: GiftEmail }
+type DueRow = { id: string; kind: string; stripe_payment_id: string; recipient_email: string; buyer_email: string | null; attempts: number; payload: GiftEmail }
 
 /**
  * Sends every queued gift whose time has come. Each row is claimed first
@@ -92,7 +133,7 @@ type DueRow = { id: string; kind: string; stripe_payment_id: string; recipient_e
 export async function sendDueGiftDeliveries(db: Db, now: Date = new Date()): Promise<{ sent: number; failed: number }> {
   const { data: due, error } = await db
     .from("gift_deliveries")
-    .select("id, kind, stripe_payment_id, recipient_email, attempts, payload")
+    .select("id, kind, stripe_payment_id, recipient_email, buyer_email, attempts, payload")
     .is("sent_at", null)
     .lte("send_at", now.toISOString())
     .lt("attempts", 5)
@@ -116,6 +157,10 @@ export async function sendDueGiftDeliveries(db: Db, now: Date = new Date()): Pro
       await db.from("gift_deliveries").update({ sent_at: new Date().toISOString(), last_error: null }).eq("id", row.id)
       await logEvent(db, "gift-delivery-sent", `pi=${row.stripe_payment_id} kind=${row.kind} to=${row.recipient_email}`)
       sent++
+      const notice = row.payload.notice
+      if (notice && row.buyer_email) {
+        await sendGiftDeliveredNotice(db, { ...notice, buyerEmail: row.buyer_email, recipientEmail: row.recipient_email, scheduled: true })
+      }
     } catch (e) {
       failed++
       const msg = String(e).slice(0, 300)

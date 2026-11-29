@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { scheduleGiftDelivery, sendGiftScheduledNotice } from "@/lib/gifts/delivery"
+import { scheduleGiftDelivery, sendGiftDeliveredNotice, sendGiftScheduledNotice } from "@/lib/gifts/delivery"
 import { deliverDateLabel } from "@/lib/gifts/deliver-date"
 import { messReminderFor } from "@/lib/bookings/mess-reminder"
 import { applyGroupReschedule } from "@/lib/bookings/group-changes"
@@ -179,7 +179,10 @@ export async function POST(request: NextRequest) {
         if (cardCode) {
           const queued = await scheduleGiftDelivery(supabase, {
             kind: "gift_card", stripePaymentId: _pi.id, deliverOn, recipientEmail, buyerEmail: senderEmail,
-            email: { template: "gift_card", args: { recipientEmail, recipientName, senderName, code: cardCode, amount } },
+            email: {
+              template: "gift_card", args: { recipientEmail, recipientName, senderName, code: cardCode, amount },
+              notice: { buyerName: senderName, recipientName, what: `a $${amount} Tee365 gift card` },
+            },
           })
           if (queued) {
             if (senderEmail) {
@@ -203,6 +206,12 @@ export async function POST(request: NextRequest) {
         await notifyOwner(emailErr
           ? `ALERT Gift card email FAILED, code=${code} to=${recipientEmail} $${amount}. Send manually.`
           : `Gift card $${amount} from ${senderName} to ${recipientName} (code=${code})`)
+        if (!emailErr && senderEmail) {
+          await sendGiftDeliveredNotice(supabase, {
+            buyerEmail: senderEmail, buyerName: senderName, recipientName, recipientEmail,
+            what: `a $${amount} Tee365 gift card`, scheduled: false,
+          })
+        }
       }
       // Black Friday weekend bonus card (lib/promos). Runs even when the card
       // above already existed, and is itself keyed on the payment.

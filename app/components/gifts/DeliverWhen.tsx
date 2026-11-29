@@ -34,12 +34,12 @@ export function DeliverWhen({ mode, setMode, date, setDate, submitted }: {
       {mode === "date" && submitted && !date ? (
         <p className="mt-1 text-xs text-red-400">Pick the day it should arrive</p>
       ) : (
-        <p className="mt-1 text-xs text-neutral-500">
+        <p className="mt-2 text-xs leading-relaxed text-neutral-400">
           {mode === "now"
-            ? "Emailed as soon as you pay."
+            ? "We email them the gift as soon as your payment goes through, and email you to confirm it was delivered."
             : date
-              ? `Emailed ${deliverDateLabel(date)} at ${GIFT_DELIVER_TIME_LABEL} Eastern. Nothing goes out before then, and you get a confirmation now.`
-              : `Emailed at ${GIFT_DELIVER_TIME_LABEL} Eastern on the day you pick.`}
+              ? `We email them the gift on ${deliverDateLabel(date)} at ${GIFT_DELIVER_TIME_LABEL} Eastern. Nothing is sent to them before then. You get a confirmation now, and another the moment it's delivered.`
+              : `Pick the day. We email them at ${GIFT_DELIVER_TIME_LABEL} Eastern that morning, and nothing is sent to them before then.`}
         </p>
       )}
     </div>

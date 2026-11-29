@@ -2,7 +2,7 @@ import { randomBytes } from "crypto"
 import { sendFounderMessage } from "@/lib/resend/email"
 import { logEvent, logFailure, notifyOwner } from "@/lib/observability/notify"
 import { findPack, packExpiry } from "@/lib/hour-packs/packs"
-import { scheduleGiftDelivery, sendGiftScheduledNotice } from "@/lib/gifts/delivery"
+import { scheduleGiftDelivery, sendGiftDeliveredNotice, sendGiftScheduledNotice } from "@/lib/gifts/delivery"
 import { deliverAt, deliverDateLabel } from "@/lib/gifts/deliver-date"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -104,7 +104,8 @@ export async function fulfillHourPack(db: Db, pi: { id: string; amount_received:
       if (dated) {
         const queued = await scheduleGiftDelivery(db, {
           kind: "hour_pack", stripePaymentId: pi.id, deliverOn: dated, recipientEmail: meta.recipientEmail,
-          buyerEmail: meta.buyerEmail ?? null, email: { template: "founder", args: giftEmail },
+          buyerEmail: meta.buyerEmail ?? null,
+          email: { template: "founder", args: giftEmail, notice: { buyerName: meta.senderName, recipientName: meta.recipientName, what: `${pack.hours} hours of golf` } },
         })
         if (queued && meta.buyerEmail) {
           await sendGiftScheduledNotice(db, {
@@ -114,6 +115,12 @@ export async function fulfillHourPack(db: Db, pi: { id: string; amount_received:
         }
       } else {
         await sendFounderMessage(giftEmail)
+        if (meta.buyerEmail) {
+          await sendGiftDeliveredNotice(db, {
+            buyerEmail: meta.buyerEmail, buyerName: meta.senderName, recipientName: meta.recipientName,
+            recipientEmail: meta.recipientEmail, what: `${pack.hours} hours of golf`, scheduled: false,
+          })
+        }
       }
     } else {
       await sendFounderMessage({

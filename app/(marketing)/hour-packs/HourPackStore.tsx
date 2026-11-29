@@ -80,7 +80,7 @@ function PaymentStep({ order, onBack, saleLive }: { order: Order; onBack: () => 
           <>
             <div className="flex justify-between"><span className="text-neutral-400">To</span><span className="text-white">{order.recipientName}</span></div>
             <div className="flex justify-between"><span className="text-neutral-400">Code emailed to</span><span className="text-white">{order.recipientEmail}</span></div>
-            <div className="flex justify-between"><span className="text-neutral-400">Arrives</span><span className="text-white">{order.deliverOn ? `${deliverDateLabel(order.deliverOn)}, ${GIFT_DELIVER_TIME_LABEL}` : "Right away"}</span></div>
+            <div className="flex justify-between"><span className="text-neutral-400">Arrives</span><span className="text-white">{order.deliverOn ? `${deliverDateLabel(order.deliverOn)}, ${GIFT_DELIVER_TIME_LABEL} Eastern` : "Right away, when you pay"}</span></div>
             <div className="flex justify-between"><span className="text-neutral-400">From</span><span className="text-white">{order.senderName}</span></div>
           </>
         ) : order.credited ? (
@@ -236,7 +236,7 @@ export function HourPackStore({ signedInName, signedInEmail, saleLive }: { signe
               <input id="hpGiftBuyerEmail" type="email" value={buyerEmail} onChange={(e) => setBuyerEmail(e.target.value)} placeholder="you@example.com" className="input mt-1" />
               {submitted && buyerEmail.trim() === ""
                 ? <p className="mt-1 text-xs text-red-400">Your email is required</p>
-                : <p className="mt-1 text-xs text-neutral-500">So we can confirm your gift.</p>}
+                : <p className="mt-1 text-xs text-neutral-500">We email you when your gift is delivered{deliverMode === "date" ? ", plus a confirmation now" : ""}.</p>}
             </div>
           )}
         </div>

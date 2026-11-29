@@ -31,7 +31,7 @@ export default async function HourPackSuccessPage({
 
   const pack = findPack(pi.metadata.packId)
   const hours = pack?.hours ?? 0
-  const { mode, userId, recipientName, recipientEmail, deliverOn } = pi.metadata
+  const { mode, userId, recipientName, recipientEmail, deliverOn, buyerEmail } = pi.metadata
   const arrives = mode === "gift" && deliverOn ? `${deliverDateLabel(deliverOn)} at ${GIFT_DELIVER_TIME_LABEL} Eastern` : null
 
   return (
@@ -42,9 +42,9 @@ export default async function HourPackSuccessPage({
         </h1>
         <p className="text-neutral-300">
           {arrives
-            ? <>We&apos;ll email {recipientName} a code at <strong className="text-white">{recipientEmail}</strong> on <strong className="text-white">{arrives}</strong>. Nothing goes out before then. We just sent you a confirmation.</>
+            ? <>We&apos;ll email {recipientName} a code at <strong className="text-white">{recipientEmail}</strong> on <strong className="text-white">{arrives}</strong>. Nothing is sent to them before then. We emailed you a confirmation{buyerEmail ? <> at <strong className="text-white">{buyerEmail}</strong></> : null}, and we&apos;ll email you again the moment it&apos;s delivered.</>
             : mode === "gift"
-            ? <>We emailed {recipientName} a code at <strong className="text-white">{recipientEmail}</strong>. They add it under Free hours on their Tee365 account.</>
+            ? <>We emailed {recipientName} a code at <strong className="text-white">{recipientEmail}</strong>. They add it under Free hours on their Tee365 account.{buyerEmail ? <> We&apos;ll email you at <strong className="text-white">{buyerEmail}</strong> once it&apos;s delivered.</> : null}</>
             : userId
               ? <>The hours are on your account and apply automatically when you book. A receipt is on its way to <strong className="text-white">{recipientEmail}</strong>.</>
               : <>We emailed your code to <strong className="text-white">{recipientEmail}</strong>. Sign in, open Account, and enter it under Free hours.</>}

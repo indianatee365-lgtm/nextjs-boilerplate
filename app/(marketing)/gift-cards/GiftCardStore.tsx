@@ -86,7 +86,7 @@ function PaymentStep({ details, onBack, discountPercent, bonusLive }: { details:
         )}
         <div className="flex justify-between"><span className="text-neutral-400">To</span><span className="text-white">{details.recipientName}</span></div>
         <div className="flex justify-between"><span className="text-neutral-400">Delivered to</span><span className="text-white">{details.recipientEmail}</span></div>
-        <div className="flex justify-between"><span className="text-neutral-400">Arrives</span><span className="text-white">{details.deliverOn ? `${deliverDateLabel(details.deliverOn)}, ${GIFT_DELIVER_TIME_LABEL}` : "Right away"}</span></div>
+        <div className="flex justify-between"><span className="text-neutral-400">Arrives</span><span className="text-white">{details.deliverOn ? `${deliverDateLabel(details.deliverOn)}, ${GIFT_DELIVER_TIME_LABEL} Eastern` : "Right away, when you pay"}</span></div>
         <div className="flex justify-between"><span className="text-neutral-400">From</span><span className="text-white">{details.senderName}</span></div>
         <div className="flex justify-between"><span className="text-neutral-400">Receipt to</span><span className="text-white">{details.senderEmail}</span></div>
       </div>
