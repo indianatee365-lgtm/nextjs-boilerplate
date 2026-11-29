@@ -194,23 +194,44 @@ export async function POST(request: NextRequest) {
             await notifyOwner(`Gift card $${amount} from ${senderName} to ${recipientName} (code=${cardCode}), arrives ${deliverDateLabel(deliverOn)}`)
           }
         }
-      } else if (!insertError) {
-        const emailErr = await sendGiftCardEmail({ recipientEmail, recipientName, senderName, code, amount }).then(() => null).catch((e: unknown) => String(e))
+      } else {
+        // Email the recipient exactly once, whoever created the card: this
+        // webhook, or the success page if it loaded first. Before 2026-11-28
+        // the email only went out when THIS insert won, so a fast success page
+        // could silently skip it. Claiming recipient_emailed_at (null -> now)
+        // means a retry or an overlapping call sends nothing.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { data: claimed, error: claimError } = await (supabase as any).from("gift_cards")
+          .update({ recipient_emailed_at: new Date().toISOString() })
+          .eq("stripe_payment_id", _pi.id)
+          .is("recipient_emailed_at", null)
+          .select("code")
+        if (claimError) {
+          await notifyOwner(`ALERT Gift card email NOT sent (could not mark it), pi=${_pi.id} to=${recipientEmail} $${amount}. Send manually. err=${String(claimError.message).slice(0, 100)}`)
+        }
+        const cardCode: string | undefined = claimed?.[0]?.code
+        if (cardCode) {
+        const emailErr = await sendGiftCardEmail({ recipientEmail, recipientName, senderName, code: cardCode, amount }).then(() => null).catch((e: unknown) => String(e))
+        if (emailErr) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          await (supabase as any).from("gift_cards").update({ recipient_emailed_at: null }).eq("stripe_payment_id", _pi.id)
+        }
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         await (supabase as any).from("admin_logs").insert({
           event: emailErr ? "gift-card-email-FAILED" : "gift-card-created",
           detail: emailErr
-            ? `code=${code} to=${recipientEmail} amt=$${amount} err=${emailErr.slice(0, 200)}`
-            : `code=${code} to=${recipientEmail} amt=$${amount} from=${senderName}`,
+            ? `code=${cardCode} to=${recipientEmail} amt=$${amount} err=${emailErr.slice(0, 200)}`
+            : `code=${cardCode} to=${recipientEmail} amt=$${amount} from=${senderName}${insertError ? " (card made by success page)" : ""}`,
         })
         await notifyOwner(emailErr
-          ? `ALERT Gift card email FAILED, code=${code} to=${recipientEmail} $${amount}. Send manually.`
-          : `Gift card $${amount} from ${senderName} to ${recipientName} (code=${code})`)
+          ? `ALERT Gift card email FAILED, code=${cardCode} to=${recipientEmail} $${amount}. Send manually.`
+          : `Gift card $${amount} from ${senderName} to ${recipientName} (code=${cardCode})`)
         if (!emailErr && senderEmail) {
           await sendGiftDeliveredNotice(supabase, {
             buyerEmail: senderEmail, buyerName: senderName, recipientName, recipientEmail,
             what: `a $${amount} Tee365 gift card`, scheduled: false,
           })
+        }
         }
       }
       // Black Friday weekend bonus card (lib/promos). Runs even when the card
