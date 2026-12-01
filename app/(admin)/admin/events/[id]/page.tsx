@@ -77,6 +77,9 @@ export default async function AdminEventPage({ params }: { params: Promise<{ id:
         eventId={e.id}
         url={eventUrl(e.token)}
         cancelled={e.status === "cancelled"}
+        askHostDefault={Number(e.host_amount) === 0}
+        prepSentAt={e.prep_sent_at ?? null}
+        hasEmail={Boolean(e.contact_email)}
         stripePayments={payments.filter((x) => x.status === "paid" && x.stripe_payment_intent_id).map((x) => ({ id: x.id, label: `${x.kind} ${money(x.amount)}` }))}
       />
     </main>

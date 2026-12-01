@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { cancelEvent, createEvent, recordManualPayment, sendPaymentLink, type EventRow, type NewEventInput } from "@/lib/events"
 import { quoteFor } from "@/lib/events/quote"
+import { sendEventPrep } from "@/lib/events/prep"
 
 async function admin() {
   const supabase = await createClient()
@@ -29,6 +30,22 @@ export async function resendLinkAction(eventId: string) {
   const { data } = await db.from("events").select("*").eq("id", eventId).single()
   const sent = await sendPaymentLink(db, data as EventRow, "reminder")
   return sent
+}
+
+export async function sendPrepAction(eventId: string, askHost: boolean, preview: boolean): Promise<string> {
+  const { db } = await admin()
+  let previewTo: string | undefined
+  if (preview) {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user?.email) return "No email on your admin account."
+    previewTo = user.email
+  }
+  const { data } = await db.from("events").select("*").eq("id", eventId).single()
+  const r = await sendEventPrep(db, data as EventRow, { askHost, previewTo })
+  revalidatePath(`/admin/events/${eventId}`)
+  if (!r.ok) return r.error ?? "Failed."
+  return preview ? `Preview sent to ${r.to}.` : `Sent to ${r.to}.`
 }
 
 export async function manualPaymentAction(eventId: string, amount: number, note: string) {

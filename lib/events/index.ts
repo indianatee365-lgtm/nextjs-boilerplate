@@ -24,6 +24,7 @@ type SupabaseClient = any
  */
 export type EventStatus = "awaiting_payment" | "deposit_paid" | "paid" | "cancelled"
 export interface EventRow {
+  prep_sent_at?: string | null
   id: string
   token: string
   title: string
@@ -61,7 +62,9 @@ export interface EventRow {
 /** Setup before and teardown after every event: bays held, door open. */
 export const EVENT_BUFFER_MIN = 30
 export const DEFAULT_HOST_RATE = 50
-const CODE_SEND_BEFORE_MIN = 120
+// 60 (was 120) since 2026-12-01: two hours before the start was 90 minutes
+// before the door even opened. One hour is 30 minutes before it opens.
+const CODE_SEND_BEFORE_MIN = 60
 
 export { hostBlocks, hostAmountFor } from "./host"
 import { hostBlocks, hostAmountFor } from "./host"

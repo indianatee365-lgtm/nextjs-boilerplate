@@ -2,12 +2,13 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { cancelEventAction, manualPaymentAction, resendLinkAction } from "../actions"
+import { cancelEventAction, manualPaymentAction, resendLinkAction, sendPrepAction } from "../actions"
 
 const field = "rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white"
 
-export default function EventControls({ eventId, url, cancelled, stripePayments }: {
+export default function EventControls({ eventId, url, cancelled, stripePayments, askHostDefault, prepSentAt, hasEmail }: {
   eventId: string; url: string; cancelled: boolean; stripePayments: { id: string; label: string }[]
+  askHostDefault: boolean; prepSentAt: string | null; hasEmail: boolean
 }) {
   const router = useRouter()
   const [msg, setMsg] = useState("")
@@ -16,6 +17,8 @@ export default function EventControls({ eventId, url, cancelled, stripePayments 
   const [note, setNote] = useState("")
   const [cancelling, setCancelling] = useState(false)
   const [refund, setRefund] = useState<string[]>(stripePayments.map((p) => p.id))
+  const [askHost, setAskHost] = useState(askHostDefault)
+  const [confirmPrep, setConfirmPrep] = useState(false)
 
   async function run(fn: () => Promise<string>) {
     setBusy(true)
@@ -39,6 +42,41 @@ export default function EventControls({ eventId, url, cancelled, stripePayments 
           onClick={() => run(async () => { const s = await resendLinkAction(eventId); return s.email || s.sms ? `Sent${s.email ? " by email" : ""}${s.sms ? " by text" : ""}.` : "Nothing sent (nothing left to pay, or no email/texts)." })}>
           Send the link again
         </button>
+      </div>
+
+      <div>
+        <p className="text-xs text-neutral-400">
+          What-to-expect email{prepSentAt ? ` (sent ${new Date(prepSentAt).toLocaleString("en-US", { timeZone: "America/Indiana/Indianapolis", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })})` : " (not sent yet)"}
+        </p>
+        {!hasEmail ? (
+          <p className="mt-1 text-sm text-neutral-500">No email on this event.</p>
+        ) : (
+          <>
+            <label className="mt-1 flex items-center gap-2 text-sm text-neutral-200">
+              <input type="checkbox" checked={askHost} onChange={() => setAskHost(!askHost)} />
+              Ask if they want a host
+            </label>
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
+              <button type="button" disabled={busy} className="text-brand underline"
+                onClick={() => run(() => sendPrepAction(eventId, askHost, true))}>
+                Send me a preview
+              </button>
+              {!confirmPrep ? (
+                <button type="button" disabled={busy} className="text-brand underline" onClick={() => setConfirmPrep(true)}>
+                  {prepSentAt ? "Send to customer again..." : "Send to customer..."}
+                </button>
+              ) : (
+                <>
+                  <button type="button" disabled={busy} className="rounded-lg bg-brand px-3 py-1.5 font-semibold text-black"
+                    onClick={() => run(async () => { setConfirmPrep(false); return sendPrepAction(eventId, askHost, false) })}>
+                    Yes, email the customer
+                  </button>
+                  <button type="button" className="text-neutral-400 underline" onClick={() => setConfirmPrep(false)}>Not yet</button>
+                </>
+              )}
+            </div>
+          </>
+        )}
       </div>
 
       <div>

@@ -1,0 +1,94 @@
+import type { SupabaseClient } from "@supabase/supabase-js"
+import { sendFounderMessage } from "@/lib/resend/email"
+import { logEvent } from "@/lib/observability/notify"
+import { DEFAULT_HOST_RATE, EVENT_BUFFER_MIN, eventBayNames, eventUrl, money, whenLabel, type EventRow } from "./index"
+
+// What-to-expect email for a private event (2026-12-01). Before this, an
+// event customer got a payment link, a receipt and a door code, and nothing
+// that told them how the night works or asked what they needed. Sent by hand
+// from /admin/events/<id> ("Send me a preview" first, then "Send to customer").
+// The host question is optional: leave it off when a host is already booked
+// or Jerrod is going to be there anyway.
+
+const TZ = "America/Indiana/Indianapolis"
+const clock = (ms: number) =>
+  new Date(ms).toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" })
+
+export function eventPrepEmail(e: EventRow, bays: string[], askHost: boolean) {
+  const start = new Date(e.starts_at).getTime()
+  const end = new Date(e.ends_at).getTime()
+  const opens = clock(start - EVENT_BUFFER_MIN * 60000)
+  const closes = clock(end + EVENT_BUFFER_MIN * 60000)
+  const bayText = bays.length === 1
+    ? bays[0]
+    : bays.length === 4 ? "all 4 bays are yours" : `${bays.length} bays (${bays.join(", ")})`
+  const rate = Number(e.host_rate) || DEFAULT_HOST_RATE
+  const b = (lines: string[]) => lines.map((l) => `&bull; ${l}`).join("<br>")
+
+  const questions = [
+    "About how many people are coming, and roughly what ages?",
+    "Bringing food or a cake? Let us know if you'd like a few tables set out.",
+    ...(askHost
+      ? [`Would you like a host for part of the event? A host runs the bays and helps everyone get going. It's ${money(rate)} an hour.`]
+      : []),
+    "Anything else that would make it a great time?",
+  ]
+
+  return {
+    subject: `Getting ready for ${e.title} at Tee365`,
+    heading: "Getting ready for your event",
+    paragraphs: [
+      `We're looking forward to ${e.title}! Here's what to expect, plus a few quick questions so everything is ready when you arrive.`,
+      `<strong style="color:#fff;">The basics</strong><br>` + b([
+        `${whenLabel(e.starts_at, e.ends_at)}, ${bayText}.`,
+        `Doors open at ${opens} so you can set up, and you have until ${closes} to pack up.`,
+        "Your door code comes by text and email about an hour before your start. There's no staff on site, so if you need anything, call (574) 444-9365.",
+        `Each bay starts up on its own at ${clock(start)}. Pick the driving range or a course right on the screen. Up to 4 players per bay works best.`,
+      ]),
+      `<strong style="color:#fff;">Good to know</strong><br>` + b([
+        "Clubs: bring your own, or use our free loaner sets at Clubbie Corner, including left-handed and kids' clubs. Loaner sets are shared.",
+        "Food and cake are welcome. We don't have a fridge, so bring a cooler for drinks. No glass bottles and no alcohol, please.",
+        "Please no confetti or glitter, and nothing taped or stuck to the walls or screens.",
+        "Kids under 16 need an adult there for the whole event.",
+        "Before you head out, please toss your trash and pick up tees and balls. With no staff on site, the next group walks into the room you leave behind.",
+      ]),
+      `<strong style="color:#fff;">A few quick questions</strong> (just reply to this email)<br>` +
+        questions.map((q, i) => `${i + 1}. ${q}`).join("<br>"),
+    ],
+    ctaText: "Your event details",
+    ctaUrl: eventUrl(e.token),
+  }
+}
+
+export async function sendEventPrep(
+  db: SupabaseClient,
+  e: EventRow,
+  opts: { askHost: boolean; previewTo?: string },
+): Promise<{ ok: boolean; error?: string; to?: string }> {
+  const to = opts.previewTo ?? e.contact_email
+  if (!to) return { ok: false, error: "No email on this event." }
+  const bays = await eventBayNames(db, e.id)
+  const m = eventPrepEmail(e, bays, opts.askHost)
+  const first = e.contact_name.split(" ")[0]
+  try {
+    await sendFounderMessage({
+      to,
+      firstName: first,
+      kind: opts.previewTo ? "event-prep-preview" : "event-prep",
+      subject: opts.previewTo ? `[PREVIEW] ${m.subject}` : m.subject,
+      heading: m.heading,
+      paragraphs: m.paragraphs,
+      ctaText: m.ctaText,
+      ctaUrl: m.ctaUrl,
+      replyTo: "info@tee365.org",
+    })
+  } catch (err) {
+    await logEvent(db, "event-prep-FAILED", `event=${e.id} to=${to} err=${String(err).slice(0, 200)}`)
+    return { ok: false, error: "The email did not send." }
+  }
+  if (!opts.previewTo) {
+    await db.from("events").update({ prep_sent_at: new Date().toISOString() }).eq("id", e.id)
+  }
+  await logEvent(db, opts.previewTo ? "event-prep-preview" : "event-prep-sent", `event=${e.id} to=${to} askHost=${opts.askHost}`)
+  return { ok: true, to }
+}
