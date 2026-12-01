@@ -3,6 +3,7 @@ import { createServiceClient } from "@/lib/supabase/server"
 import { addDaysToDateKey, easternDateKey } from "@/lib/time/eastern"
 import { durationOf, hostLabel, money, sendPaymentLink, whenLabel, type EventRow } from "@/lib/events"
 import { logEvent, notifyOwner } from "@/lib/observability/notify"
+import { sendEventPrep } from "@/lib/events/prep"
 
 // Daily, morning (vercel.json). For every upcoming event not paid in full:
 //   * 2 days before the payment due date: a reminder with the link to the customer (once per stage)
@@ -51,6 +52,18 @@ export async function GET(request: NextRequest) {
     await notifyOwner(`Host tomorrow: "${e.title}" (${e.contact_name}) needs a host ${hostLabel(e.starts_at, durationOf(e), e.host_hours)}.`)
     await db.from("events").update({ host_reminded_at: new Date().toISOString() }).eq("id", e.id)
     done.push(`host ${e.id}`)
+  }
+  // What-to-expect email, once: 7 days before, or the first morning after
+  // booking when it's booked closer than that. Skipped when it was sent by
+  // hand or turned off (prep_auto). Host question only when no host is booked.
+  const nowMs = Date.now()
+  const { data: prepDue } = await db.from("events").select("*").neq("status", "cancelled")
+    .eq("prep_auto", true).is("prep_sent_at", null)
+    .gt("starts_at", new Date(nowMs).toISOString()).lt("starts_at", new Date(nowMs + 7 * 86400000).toISOString())
+  for (const e of (prepDue ?? []) as EventRow[]) {
+    const r = await sendEventPrep(db, e, { askHost: Number(e.host_amount) === 0 })
+    if (r.ok) done.push(`prep ${e.id}`)
+    else if (!e.contact_email) await db.from("events").update({ prep_auto: false }).eq("id", e.id)
   }
   return NextResponse.json({ ok: true, done })
 }

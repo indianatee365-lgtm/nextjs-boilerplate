@@ -201,6 +201,7 @@ export type Database = {
       }
       bookings: {
         Row: {
+          event_id: string | null
           access_code: string | null
           access_code_issued_at: string | null
           access_revoked_at: string | null
@@ -264,6 +265,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          event_id?: string | null
           access_code?: string | null
           access_code_issued_at?: string | null
           access_revoked_at?: string | null
@@ -327,6 +329,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          event_id?: string | null
           access_code?: string | null
           access_code_issued_at?: string | null
           access_revoked_at?: string | null

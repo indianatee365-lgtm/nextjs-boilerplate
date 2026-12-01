@@ -13,3 +13,8 @@ export function hostAmountFor(rate: number, chosen: number[], durationMinutes: n
   const blocks = hostBlocks(durationMinutes).filter((b) => chosen.includes(b.offset))
   return Math.round(blocks.reduce((t, b) => t + (rate * b.minutes) / 60, 0) * 100) / 100
 }
+
+// Event bays turn on this many minutes before the start (2026-12-01, Jerrod:
+// the group is in the door 30 minutes early, let them set up and start
+// playing). Read by the bay-agent sync route.
+export const EVENT_BAYS_EARLY_MIN = 15

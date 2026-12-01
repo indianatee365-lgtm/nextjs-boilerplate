@@ -25,6 +25,7 @@ type SupabaseClient = any
 export type EventStatus = "awaiting_payment" | "deposit_paid" | "paid" | "cancelled"
 export interface EventRow {
   prep_sent_at?: string | null
+  prep_auto?: boolean
   id: string
   token: string
   title: string
@@ -66,7 +67,8 @@ export const DEFAULT_HOST_RATE = 50
 // before the door even opened. One hour is 30 minutes before it opens.
 const CODE_SEND_BEFORE_MIN = 60
 
-export { hostBlocks, hostAmountFor } from "./host"
+export { hostBlocks, hostAmountFor, EVENT_BAYS_EARLY_MIN } from "./host"
+import { EVENT_BAYS_EARLY_MIN } from "./host"
 import { hostBlocks, hostAmountFor } from "./host"
 
 /** "6 to 7 PM, 8 to 9 PM" for the chosen host blocks, contiguous ones merged. */
@@ -287,7 +289,7 @@ export async function sendPaymentLink(db: SupabaseClient, e: EventRow, kind: "ne
   const due = opts[0].kind === "deposit"
     ? `To lock it in, the ${money(opts[0].amount)} deposit is due${e.pay_by ? ` by ${dateLabel(e.pay_by)}` : ""}. The ${money(Number(e.price_total) - opts[0].amount)} balance is due by ${dateLabel(e.balance_due!)}. You can also pay it all at once.`
     : opts[0].kind === "balance"
-      ? `Thanks for your deposit. The ${money(opts[0].amount)} balance is due${e.balance_due ? ` by ${dateLabel(e.balance_due)}` : ""}.`
+      ? `Thanks for your ${e.deposit_amount ? "deposit" : "payment"}. The ${money(opts[0].amount)} balance is due${e.balance_due ? ` by ${dateLabel(e.balance_due)}` : ""}.`
       : `The ${money(opts[0].amount)} total is due${e.pay_by ? ` by ${dateLabel(e.pay_by)}` : ""}.`
   const sent = { email: false, sms: false }
   if (e.contact_email) {
@@ -491,7 +493,8 @@ export function dueEventDoorSteps(e: Pick<EventRow, "status" | "starts_at" | "en
 function doorText(e: EventRow): string {
   const tz = "America/Indiana/Indianapolis"
   const t = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" })
-  return `Door code: ${e.door_pin}. It works from ${t(new Date(e.starts_at).getTime() - EVENT_BUFFER_MIN * 60000)} to ${t(new Date(e.ends_at).getTime() + EVENT_BUFFER_MIN * 60000)}.`
+  const start = new Date(e.starts_at).getTime()
+  return `Door code: ${e.door_pin}. The door opens for you at ${t(start - EVENT_BUFFER_MIN * 60000)} (the code won't work before then), and the bays turn on at ${t(start - EVENT_BAYS_EARLY_MIN * 60000)}. The code works until ${t(new Date(e.ends_at).getTime() + EVENT_BUFFER_MIN * 60000)}.`
 }
 
 export async function runEventDoors(db: SupabaseClient, now: Date): Promise<string[]> {

@@ -80,6 +80,11 @@ export default async function AdminEventPage({ params }: { params: Promise<{ id:
         askHostDefault={Number(e.host_amount) === 0}
         prepSentAt={e.prep_sent_at ?? null}
         hasEmail={Boolean(e.contact_email)}
+        prepAuto={e.prep_auto !== false}
+        startsAt={e.starts_at}
+        durationMinutes={durationOf(e)}
+        hostRate={Number(e.host_rate) || 50}
+        hostHours={e.host_hours ?? []}
         stripePayments={payments.filter((x) => x.status === "paid" && x.stripe_payment_intent_id).map((x) => ({ id: x.id, label: `${x.kind} ${money(x.amount)}` }))}
       />
     </main>

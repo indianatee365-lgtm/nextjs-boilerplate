@@ -2,13 +2,15 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { cancelEventAction, manualPaymentAction, resendLinkAction, sendPrepAction } from "../actions"
+import { cancelEventAction, manualPaymentAction, resendLinkAction, sendPrepAction, setHostAction } from "../actions"
+import { hostAmountFor, hostBlocks } from "@/lib/events/host"
 
 const field = "rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white"
 
-export default function EventControls({ eventId, url, cancelled, stripePayments, askHostDefault, prepSentAt, hasEmail }: {
+export default function EventControls({ eventId, url, cancelled, stripePayments, askHostDefault, prepSentAt, hasEmail, prepAuto, startsAt, durationMinutes, hostRate, hostHours }: {
   eventId: string; url: string; cancelled: boolean; stripePayments: { id: string; label: string }[]
   askHostDefault: boolean; prepSentAt: string | null; hasEmail: boolean
+  prepAuto: boolean; startsAt: string; durationMinutes: number; hostRate: number; hostHours: number[]
 }) {
   const router = useRouter()
   const [msg, setMsg] = useState("")
@@ -19,6 +21,11 @@ export default function EventControls({ eventId, url, cancelled, stripePayments,
   const [refund, setRefund] = useState<string[]>(stripePayments.map((p) => p.id))
   const [askHost, setAskHost] = useState(askHostDefault)
   const [confirmPrep, setConfirmPrep] = useState(false)
+  const [hostOpen, setHostOpen] = useState(false)
+  const [hRate, setHRate] = useState(String(hostRate || 50))
+  const [hHours, setHHours] = useState<number[]>(hostHours)
+  const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { timeZone: "America/Indiana/Indianapolis", hour: "numeric", minute: "2-digit" })
+  const startMs = new Date(startsAt).getTime()
 
   async function run(fn: () => Promise<string>) {
     setBusy(true)
@@ -46,7 +53,9 @@ export default function EventControls({ eventId, url, cancelled, stripePayments,
 
       <div>
         <p className="text-xs text-neutral-400">
-          What-to-expect email{prepSentAt ? ` (sent ${new Date(prepSentAt).toLocaleString("en-US", { timeZone: "America/Indiana/Indianapolis", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })})` : " (not sent yet)"}
+          What-to-expect email{prepSentAt
+            ? ` (sent ${new Date(prepSentAt).toLocaleString("en-US", { timeZone: "America/Indiana/Indianapolis", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })})`
+            : prepAuto ? " (sends by itself at 9 AM, 7 days before; host question included when no host is booked)" : " (not sent, and won't send by itself)"}
         </p>
         {!hasEmail ? (
           <p className="mt-1 text-sm text-neutral-500">No email on this event.</p>
@@ -76,6 +85,40 @@ export default function EventControls({ eventId, url, cancelled, stripePayments,
               )}
             </div>
           </>
+        )}
+      </div>
+
+      <div>
+        <p className="text-xs text-neutral-400">Host</p>
+        {!hostOpen ? (
+          <button type="button" className="mt-1 text-sm text-brand underline" onClick={() => setHostOpen(true)}>
+            {hostHours.length ? "Change the host hours..." : "Add a host..."}
+          </button>
+        ) : (
+          <div className="mt-1 space-y-2 text-sm text-neutral-300">
+            <p>
+              Rate $<input inputMode="decimal" value={hRate} onChange={(ev) => setHRate(ev.target.value)} className="w-16 rounded border border-white/15 bg-black/30 px-2 py-1 text-sm text-white" aria-label="Host rate per hour" /> per hour. Tick the hours:
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {hostBlocks(durationMinutes).map((b) => {
+                const on = hHours.includes(b.offset)
+                return (
+                  <label key={b.offset} className={`cursor-pointer rounded-lg border px-3 py-1.5 ${on ? "border-brand bg-brand/20 text-white" : "border-white/15 text-neutral-400"}`}>
+                    <input type="checkbox" className="sr-only" checked={on} onChange={() => setHHours(on ? hHours.filter((x) => x !== b.offset) : [...hHours, b.offset])} />
+                    {clock(startMs + b.offset * 60000)} to {clock(startMs + (b.offset + b.minutes) * 60000)}
+                  </label>
+                )
+              })}
+            </div>
+            <p>Host ${hostAmountFor(Number(hRate) || 0, hHours, durationMinutes).toFixed(2).replace(/\.00$/, "")}</p>
+            <div className="flex gap-3">
+              <button type="button" disabled={busy} className="rounded-lg bg-brand px-3 py-1.5 font-semibold text-black"
+                onClick={() => run(async () => { const m = await setHostAction(eventId, Number(hRate), hHours); setHostOpen(false); return m })}>
+                Save host
+              </button>
+              <button type="button" className="text-neutral-400 underline" onClick={() => { setHostOpen(false); setHHours(hostHours) }}>Never mind</button>
+            </div>
+          </div>
         )}
       </div>
 

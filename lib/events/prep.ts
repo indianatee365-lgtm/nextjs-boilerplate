@@ -1,12 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { sendFounderMessage } from "@/lib/resend/email"
 import { logEvent } from "@/lib/observability/notify"
-import { DEFAULT_HOST_RATE, EVENT_BUFFER_MIN, eventBayNames, eventUrl, money, whenLabel, type EventRow } from "./index"
+import { DEFAULT_HOST_RATE, EVENT_BAYS_EARLY_MIN, EVENT_BUFFER_MIN, eventBayNames, eventUrl, money, whenLabel, type EventRow } from "./index"
 
 // What-to-expect email for a private event (2026-12-01). Before this, an
 // event customer got a payment link, a receipt and a door code, and nothing
 // that told them how the night works or asked what they needed. Sent by hand
-// from /admin/events/<id> ("Send me a preview" first, then "Send to customer").
+// by the events-daily cron 7 days before (or the first morning after booking,
+// if booked later), or by hand from /admin/events/<id>.
 // The host question is optional: leave it off when a host is already booked
 // or Jerrod is going to be there anyway.
 
@@ -26,7 +27,6 @@ export function eventPrepEmail(e: EventRow, bays: string[], askHost: boolean) {
   const b = (lines: string[]) => lines.map((l) => `&bull; ${l}`).join("<br>")
 
   const questions = [
-    "About how many people are coming, and roughly what ages?",
     "Bringing food or a cake? Let us know if you'd like a few tables set out.",
     ...(askHost
       ? [`Would you like a host for part of the event? A host runs the bays and helps everyone get going. It's ${money(rate)} an hour.`]
@@ -41,9 +41,9 @@ export function eventPrepEmail(e: EventRow, bays: string[], askHost: boolean) {
       `We're looking forward to ${e.title}! Here's what to expect, plus a few quick questions so everything is ready when you arrive.`,
       `<strong style="color:#fff;">The basics</strong><br>` + b([
         `${whenLabel(e.starts_at, e.ends_at)}, ${bayText}.`,
-        `Doors open at ${opens} so you can set up, and you have until ${closes} to pack up.`,
+        `Doors open at ${opens} so you can set up, and the bays turn on at ${clock(start - EVENT_BAYS_EARLY_MIN * 60000)} so you can start playing early. You have until ${closes} to pack up.`,
         "Your door code comes by text and email about an hour before your start. There's no staff on site, so if you need anything, call (574) 444-9365.",
-        `Each bay starts up on its own at ${clock(start)}. Pick the driving range or a course right on the screen. Up to 4 players per bay works best.`,
+        "Pick the driving range or a course right on each bay's screen. Up to 4 players per bay works best.",
       ]),
       `<strong style="color:#fff;">Good to know</strong><br>` + b([
         "Clubs: bring your own, or use our free loaner sets at Clubbie Corner, including left-handed and kids' clubs. Loaner sets are shared.",

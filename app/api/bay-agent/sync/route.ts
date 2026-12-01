@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { EVENT_BAYS_EARLY_MIN } from "@/lib/events/host"
 import { createServiceClient } from "@/lib/supabase/server"
 import { logEvent, logFailure, getAdminSetting } from "@/lib/observability/notify"
 import { nextGroupStartsAt } from "@/lib/bookings/handoff"
@@ -555,10 +556,13 @@ export async function POST(request: NextRequest) {
   // normal scheduling, but soonest-first is the correct tiebreak if that
   // invariant is ever violated.
   if (!booking) {
-    const preWarmCutoff = new Date(now.getTime() + PRE_WARM_MINUTES * 60000)
+    // Event bays come on EVENT_BAYS_EARLY_MIN earlier (the group is let in
+    // 30 minutes early to set up). Fetch with the wider window, then drop a
+    // normal booking that is outside the normal pre-warm.
+    const preWarmCutoff = new Date(now.getTime() + (PRE_WARM_MINUTES + EVENT_BAYS_EARLY_MIN) * 60000)
     const { data: upcomingBooking, error: upcomingBookingError } = await serviceClient
       .from("bookings")
-      .select("id, user_id, starts_at, ends_at, extend_token, bay_powered_on_at, roster_confirmed_at, roster_names, current_hitter, profiles!user_id(first_name)")
+      .select("id, user_id, starts_at, ends_at, extend_token, bay_powered_on_at, roster_confirmed_at, roster_names, current_hitter, event_id, profiles!user_id(first_name)")
       .eq("bay_id", bayId)
       .eq("status", "confirmed")
       .gt("starts_at", now.toISOString())
@@ -569,7 +573,11 @@ export async function POST(request: NextRequest) {
     if (upcomingBookingError) {
       return syncDbFailed(serviceClient, bay.name, "upcoming-booking-read", upcomingBookingError)
     }
-    booking = upcomingBooking
+    const isEvent = Boolean((upcomingBooking as { event_id?: string | null } | null)?.event_id)
+    const normalCutoff = now.getTime() + PRE_WARM_MINUTES * 60000
+    booking = upcomingBooking && (isEvent || new Date(upcomingBooking.starts_at).getTime() <= normalCutoff)
+      ? upcomingBooking
+      : null
   }
 
   // Close out the audit trail (bay_powered_on_at/bay_powered_off_at, pre-existing

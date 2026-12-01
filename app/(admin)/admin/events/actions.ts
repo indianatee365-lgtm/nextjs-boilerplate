@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
-import { cancelEvent, createEvent, recordManualPayment, sendPaymentLink, type EventRow, type NewEventInput } from "@/lib/events"
+import { cancelEvent, createEvent, durationOf, hostAmountFor, hostBlocks, money, recomputeEvent, recordManualPayment, sendPaymentLink, type EventRow, type NewEventInput } from "@/lib/events"
+import { logEvent } from "@/lib/observability/notify"
 import { quoteFor } from "@/lib/events/quote"
 import { sendEventPrep } from "@/lib/events/prep"
 
@@ -46,6 +47,38 @@ export async function sendPrepAction(eventId: string, askHost: boolean, preview:
   revalidatePath(`/admin/events/${eventId}`)
   if (!r.ok) return r.error ?? "Failed."
   return preview ? `Preview sent to ${r.to}.` : `Sent to ${r.to}.`
+}
+
+// Add, change or remove the host on an event that already exists (a customer
+// says yes to the host question after booking). Raises or lowers the total;
+// the customer pays any new balance through "Send the link again".
+export async function setHostAction(eventId: string, rate: number, hours: number[]): Promise<string> {
+  const { db, userId } = await admin()
+  const { data } = await db.from("events").select("*").eq("id", eventId).single()
+  const e = data as EventRow | null
+  if (!e || e.status === "cancelled") return "This event is cancelled or missing."
+  const r = Number(rate)
+  if (!Number.isFinite(r) || r < 0 || r > 1000) return "Check the host rate."
+  const dur = durationOf(e)
+  const valid = hostBlocks(dur).map((b) => b.offset)
+  const chosen = Array.from(new Set(hours)).filter((h) => valid.includes(h)).sort((a, b) => a - b)
+  const hostAmount = hostAmountFor(r, chosen, dur)
+  const bay = Number(e.bay_price ?? Number(e.price_total) - Number(e.host_amount))
+  const total = Math.round((bay + hostAmount) * 100) / 100
+  if (total < Number(e.amount_paid)) {
+    return `That makes the total ${money(total)}, less than the ${money(e.amount_paid)} already paid. Nothing changed. Refund the difference in Stripe if you're taking the host off.`
+  }
+  await db.from("events").update({
+    host_rate: r, host_hours: chosen, host_amount: hostAmount, price_total: total,
+    host_reminded_at: null, updated_at: new Date().toISOString(),
+  }).eq("id", eventId)
+  const upd = await recomputeEvent(db, eventId)
+  await logEvent(db, "event-host-changed", `event=${eventId} by=${userId} rate=${r} hours=${chosen.join(",") || "none"} host=${hostAmount} total=${total}`)
+  revalidatePath(`/admin/events/${eventId}`)
+  const left = Math.round((Number(upd.price_total) - Number(upd.amount_paid)) * 100) / 100
+  return left > 0
+    ? `Saved. Total is now ${money(total)}, ${money(left)} left to pay. Tap "Send the link again" to send them the payment link.`
+    : `Saved. Total is now ${money(total)}, paid in full.`
 }
 
 export async function manualPaymentAction(eventId: string, amount: number, note: string) {
