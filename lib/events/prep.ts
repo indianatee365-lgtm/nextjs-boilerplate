@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { sendFounderMessage } from "@/lib/resend/email"
+import { sendEventText } from "@/lib/telnyx/sms"
 import { logEvent } from "@/lib/observability/notify"
 import { DEFAULT_HOST_RATE, EVENT_BAYS_EARLY_MIN, EVENT_BUFFER_MIN, eventBayNames, eventUrl, money, whenLabel, type EventRow } from "./index"
 
@@ -64,7 +65,7 @@ export async function sendEventPrep(
   db: SupabaseClient,
   e: EventRow,
   opts: { askHost: boolean; previewTo?: string },
-): Promise<{ ok: boolean; error?: string; to?: string }> {
+): Promise<{ ok: boolean; error?: string; to?: string; texted?: boolean }> {
   const to = opts.previewTo ?? e.contact_email
   if (!to) return { ok: false, error: "No email on this event." }
   const bays = await eventBayNames(db, e.id)
@@ -86,9 +87,25 @@ export async function sendEventPrep(
     await logEvent(db, "event-prep-FAILED", `event=${e.id} to=${to} err=${String(err).slice(0, 200)}`)
     return { ok: false, error: "The email did not send." }
   }
+  let texted = false
   if (!opts.previewTo) {
     await db.from("events").update({ prep_sent_at: new Date().toISOString() }).eq("id", e.id)
+    // Designed emails tend to land in Gmail's Promotions tab or spam, so a
+    // short text points them at it (2026-12-01, Jerrod). Only with texts OK.
+    if (e.sms_ok && e.contact_phone) {
+      const day = new Date(e.starts_at).toLocaleDateString("en-US", { timeZone: TZ, weekday: "long", month: "short", day: "numeric" })
+      try {
+        await sendEventText({
+          to: e.contact_phone,
+          kind: "event-prep-text",
+          body: `Hi ${first}, it's jerrod at Tee365. I just emailed you a what-to-expect for ${e.title} on ${day}, with a couple quick questions. If you don't see it, check your Promotions or spam folder. - jerrod`,
+        })
+        texted = true
+      } catch (err) {
+        await logEvent(db, "event-prep-text-FAILED", `event=${e.id} err=${String(err).slice(0, 200)}`)
+      }
+    }
   }
-  await logEvent(db, opts.previewTo ? "event-prep-preview" : "event-prep-sent", `event=${e.id} to=${to} askHost=${opts.askHost}`)
-  return { ok: true, to }
+  await logEvent(db, opts.previewTo ? "event-prep-preview" : "event-prep-sent", `event=${e.id} to=${to} askHost=${opts.askHost} texted=${texted}`)
+  return { ok: true, to, texted }
 }

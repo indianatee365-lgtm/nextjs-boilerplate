@@ -46,7 +46,7 @@ export async function sendPrepAction(eventId: string, askHost: boolean, preview:
   const r = await sendEventPrep(db, data as EventRow, { askHost, previewTo })
   revalidatePath(`/admin/events/${eventId}`)
   if (!r.ok) return r.error ?? "Failed."
-  return preview ? `Preview sent to ${r.to}.` : `Sent to ${r.to}.`
+  return preview ? `Preview sent to ${r.to}.` : `Sent to ${r.to}${r.texted ? ", plus a text telling them to look for it" : ""}.`
 }
 
 // Add, change or remove the host on an event that already exists (a customer
