@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { loadStripe } from "@stripe/stripe-js"
 import { Elements, PaymentElement, useStripe, useElements } from "@stripe/react-stripe-js"
 import { ArrowLeft } from "lucide-react"
-import { HOUR_PACKS, HOUR_PACK_VALID_MONTHS, REGULAR_RATE_HIGH, REGULAR_RATE_LOW, maxSavings, packPriceCents } from "@/lib/hour-packs/packs"
+import { HOUR_PACKS, HOUR_PACK_VALID_MONTHS, maxSavings, type RegularRates, packPriceCents } from "@/lib/hour-packs/packs"
 import { clarityPaid } from "@/lib/clarity"
 import { DeliverWhen, type DeliverMode } from "@/app/components/gifts/DeliverWhen"
 import { deliverDateLabel, GIFT_DELIVER_TIME_LABEL } from "@/lib/gifts/deliver-date"
@@ -108,7 +108,7 @@ function PaymentStep({ order, onBack, saleLive }: { order: Order; onBack: () => 
   )
 }
 
-export function HourPackStore({ signedInName, signedInEmail, saleLive }: { signedInName: string | null; signedInEmail: string | null; saleLive: boolean }) {
+export function HourPackStore({ signedInName, signedInEmail, saleLive, rates }: { signedInName: string | null; signedInEmail: string | null; saleLive: boolean; rates: RegularRates }) {
   const [packId, setPackId] = useState<string>(HOUR_PACKS[HOUR_PACKS.length - 1].id)
   const [mode, setMode] = useState<Mode>("gift")
   const [recipientName, setRecipientName] = useState("")
@@ -181,7 +181,7 @@ export function HourPackStore({ signedInName, signedInEmail, saleLive }: { signe
                 className={["rounded-xl border px-5 py-4 text-left transition",
                   packId === p.id ? "border-brand bg-brand/20" : "border-white/10 hover:border-white/30"].join(" ")}>
                 <span className="mb-2 inline-block rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide text-black" style={{ backgroundColor: "var(--brand)" }}>
-                  Save up to ${maxSavings(p, saleLive)}
+                  Save up to ${maxSavings(p, saleLive, rates.high)}
                 </span>
                 <span className={["block text-lg font-bold", packId === p.id ? "text-brand" : "text-white"].join(" ")}>{p.hours} hours</span>
                 <span className="block text-2xl font-bold text-white mt-1">
@@ -191,7 +191,7 @@ export function HourPackStore({ signedInName, signedInEmail, saleLive }: { signe
                 {saleLive && <span className="block text-xs font-bold uppercase tracking-wide text-brand mt-1">Black Friday price</span>}
                 <span className="block text-sm font-semibold text-white mt-1">Just {fmt(Math.round(price / p.hours))} an hour</span>
                 <span className="block text-xs text-neutral-400 mt-0.5">
-                  Regular winter rates: <span className="line-through">${REGULAR_RATE_LOW} to ${REGULAR_RATE_HIGH} an hour</span>
+                  Regular winter rates: <span className="line-through">${rates.low} to ${rates.high} an hour</span>
                 </span>
                 <span className="block text-xs text-neutral-400 mt-0.5">Any day, any time</span>
               </button>

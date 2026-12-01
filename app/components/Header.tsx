@@ -25,13 +25,16 @@ export default async function Header() {
         <nav className="flex items-center gap-1">
           <Link href="/about" className="hidden sm:inline-flex items-center rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm font-semibold tracking-wide text-white transition hover:bg-white/10">About</Link>
           <Link href="/events" className="hidden sm:inline-flex items-center rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm font-semibold tracking-wide text-white transition hover:bg-white/10">Events</Link>
-          <Link href="/gift-cards" className="inline-flex items-center rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm font-semibold tracking-wide text-white transition hover:bg-white/10">Gift Cards</Link>
+          {/* Gift Cards + Hour Packs show on phones too, so the pills shrink a
+              little below sm to keep the row on one line at 360px. */}
+          <Link href="/gift-cards" className="inline-flex items-center whitespace-nowrap rounded-lg border border-white/10 bg-white/5 px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold sm:tracking-wide text-white transition hover:bg-white/10">Gift Cards</Link>
+          <Link href="/hour-packs" className="inline-flex items-center whitespace-nowrap rounded-lg border border-white/10 bg-white/5 px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold sm:tracking-wide text-white transition hover:bg-white/10">Hour Packs</Link>
           {/* The one highlighted item in the nav, so it should be the thing we
               most want a visitor to do. That was "Join" while memberships were
               the only thing on sale pre-opening; now that the bays are bookable
               it's "Book". Membership is still reachable from the footer, the
               homepage card, and /join itself. */}
-          <Link href="/book" className="inline-flex items-center rounded-lg border border-white/10 px-3 py-1.5 text-sm font-semibold tracking-wide text-black transition hover:brightness-95" style={{ backgroundColor: "var(--brand)" }}>Book</Link>
+          <Link href="/book" className="inline-flex items-center rounded-lg border border-white/10 px-2.5 sm:px-3 py-1.5 text-sm font-semibold tracking-wide text-black transition hover:brightness-95" style={{ backgroundColor: "var(--brand)" }}>Book</Link>
           {user ? (
             <Link
               href="/account"
@@ -45,7 +48,7 @@ export default async function Header() {
               {firstName && <span className="hidden sm:inline text-sm font-medium text-white">{firstName}</span>}
             </Link>
           ) : (
-            <Link href="/login" className="ml-1 inline-flex items-center rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm font-semibold tracking-wide text-white transition hover:bg-white/10">Sign in</Link>
+            <Link href="/login" className="ml-1 inline-flex items-center whitespace-nowrap rounded-lg border border-white/10 bg-white/5 px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold tracking-wide text-white transition hover:bg-white/10">Sign in</Link>
           )}
         </nav>
       </div>

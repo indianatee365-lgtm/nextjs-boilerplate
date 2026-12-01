@@ -16,10 +16,15 @@ export type HourPack = (typeof HOUR_PACKS)[number]
 export type HourPackId = HourPack["id"]
 export const HOUR_PACK_VALID_MONTHS = 6
 
-// Regular winter (on-season) hourly rates from pricing_rules, Nov 2026:
-// $35 weekday daytime up to $50 weekend nights. Used to show the savings.
+// Fallback winter (on-season) hourly rates, only used if pricing_rules can't be
+// read. The real numbers come from pricing_rules via ./rates.ts (2026-12-01),
+// so changing a price in /admin/pricing moves the "save up to" and crossed-out
+// rates on every hour pack display within a few minutes.
 export const REGULAR_RATE_LOW = 35
 export const REGULAR_RATE_HIGH = 50
+
+export interface RegularRates { low: number; high: number }
+export const FALLBACK_RATES: RegularRates = { low: REGULAR_RATE_LOW, high: REGULAR_RATE_HIGH }
 
 export function packSaleLive(at: Date = new Date()): boolean {
   return isBonusLive(at)
@@ -30,9 +35,13 @@ export function packPriceCents(pack: { priceCents: number; salePriceCents: numbe
   return saleLive ? pack.salePriceCents : pack.priceCents
 }
 
-/** Most a pack saves, against the $50 weekend-night rate, in whole dollars. */
-export function maxSavings(pack: { hours: number; priceCents: number; salePriceCents: number }, saleLive: boolean = packSaleLive()): number {
-  return Math.round(pack.hours * REGULAR_RATE_HIGH - packPriceCents(pack, saleLive) / 100)
+/** Most a pack saves, against the top winter rate (weekend nights), in whole dollars. */
+export function maxSavings(
+  pack: { hours: number; priceCents: number; salePriceCents: number },
+  saleLive: boolean = packSaleLive(),
+  rateHigh: number = REGULAR_RATE_HIGH,
+): number {
+  return Math.max(0, Math.round(pack.hours * rateHigh - packPriceCents(pack, saleLive) / 100))
 }
 
 export function findPack(id: string) {

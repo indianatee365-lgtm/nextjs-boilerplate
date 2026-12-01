@@ -2,7 +2,8 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { HourPackStore } from "./HourPackStore"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
-import { HOUR_PACKS, HOUR_PACK_VALID_MONTHS, REGULAR_RATE_HIGH, REGULAR_RATE_LOW, maxSavings, packPriceCents, packSaleLive } from "@/lib/hour-packs/packs"
+import { HOUR_PACKS, HOUR_PACK_VALID_MONTHS, maxSavings, packPriceCents, packSaleLive } from "@/lib/hour-packs/packs"
+import { getWinterRates } from "@/lib/hour-packs/rates"
 
 const TITLE = "Golf Simulator Hour Packs | Tee365 Indoor Golf Mishawaka"
 const DESCRIPTION = "Prepay for simulator time at Tee365 and save. 5 and 10 hour packs, for you or as a gift, good any day and any time."
@@ -32,8 +33,9 @@ export default async function HourPacksPage() {
   }
 
   const saleLive = packSaleLive()
+  const rates = await getWinterRates()
   const lowestHourly = Math.min(...HOUR_PACKS.map((p) => packPriceCents(p, saleLive) / p.hours))
-  const bestSavings = Math.max(...HOUR_PACKS.map((p) => maxSavings(p, saleLive)))
+  const bestSavings = Math.max(...HOUR_PACKS.map((p) => maxSavings(p, saleLive, rates.high)))
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-16">
@@ -47,7 +49,7 @@ export default async function HourPacksPage() {
         )}
         <h1 className="text-3xl font-bold text-white mb-3">Golf for as little as {money(Math.round(lowestHourly))} an hour</h1>
         <p className="text-neutral-300 text-base max-w-md mx-auto">
-          Our regular winter rates run ${REGULAR_RATE_LOW} to ${REGULAR_RATE_HIGH} an hour. Prepay and save up to
+          Our regular winter rates run ${rates.low} to ${rates.high} an hour. Prepay and save up to
           <strong className="text-white"> ${bestSavings}</strong>.
         </p>
         {saleLive && (
@@ -63,7 +65,7 @@ export default async function HourPacksPage() {
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-white/5 p-6 md:p-8 mb-8">
-        <HourPackStore signedInName={signedInName} signedInEmail={user?.email ?? null} saleLive={saleLive} />
+        <HourPackStore signedInName={signedInName} signedInEmail={user?.email ?? null} saleLive={saleLive} rates={rates} />
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-white/5 p-6 md:p-8 text-sm text-neutral-400 space-y-2">

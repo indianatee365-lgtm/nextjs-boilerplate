@@ -5,10 +5,12 @@ import FeatureBand from "@/app/components/sections/FeatureBand"
 import Info from "@/app/components/sections/Info"
 import LeagueBand from "@/app/components/sections/LeagueBand"
 import BlackFridayBand from "@/app/components/sections/BlackFridayBand"
+import HourPacksBand from "@/app/components/sections/HourPacksBand"
 import LocalSEO from "@/app/components/sections/LocalSEO"
 import Reviews from "@/app/components/sections/Reviews"
 import PageContainer from "@/app/components/PageContainer"
 import type { Metadata } from "next"
+import { isBonusLive } from "@/lib/promos/holiday-bonus-rules"
 
 // The league band reads the leagues row; refresh every 5 minutes.
 export const revalidate = 300
@@ -29,7 +31,8 @@ export default function HomePage() {
       {/* Constrained content */}
       <PageContainer>
         <div className="space-y-16">
-          <BlackFridayBand />
+          {/* During the Black Friday window its own band already sells the packs. */}
+          {isBonusLive() ? <BlackFridayBand /> : <HourPacksBand />}
           <LeagueBand />
           <HowItWorks />
           <Reviews />
