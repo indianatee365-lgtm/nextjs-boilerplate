@@ -232,13 +232,19 @@ async function handleTransferToHuman(
   const who = `${displayName} (${callerPhone})`
   // Leads the alert with PAID / NOT PAID so the owner never has to work it
   // out under pressure. See lib/bookings/payment-check.ts for why.
-  const paymentStatus = await describeCallerPaymentStatus(
-    supabase,
-    await lookupCallerId(supabase, callerPhone).catch(() => null),
-  )
+  const callerId = await lookupCallerId(supabase, callerPhone).catch(() => null)
+  const paymentStatus = await describeCallerPaymentStatus(supabase, callerId)
+  // A banned caller is named at the very top (2026-12-01, Jerrod), so he
+  // knows before he picks up. The ban itself is silent to the caller.
+  let bannedLine = ""
+  if (callerId) {
+    const { data: ban } = await supabase.from("profiles").select("banned, banned_reason").eq("id", callerId).maybeSingle()
+    const b = ban as { banned: boolean | null; banned_reason: string | null } | null
+    if (b?.banned) bannedLine = `BANNED CALLER. ${b.banned_reason ? `Reason on file: ${b.banned_reason.slice(0, 220)}` : "No reason on file."}\n\n`
+  }
 
   await Promise.allSettled([
-    notifyOwner(`${paymentStatus}\n\nTee365 call transfer: ${who} - ${reason}. Connecting to you now. If your phone doesn't ring in the next minute, call them back - the transfer may have failed silently.`),
+    notifyOwner(`${bannedLine}${paymentStatus}\n\nTee365 call transfer: ${who} - ${reason}. Connecting to you now. If your phone doesn't ring in the next minute, call them back - the transfer may have failed silently.`),
     logEvent(supabase, "call-transfer-initiated", `caller=${callerPhone} name=${displayName} (self-reported=${selfReportedName ?? "none"}, profile=${profileName ?? "none"}) reason=${reason}`),
   ])
 
