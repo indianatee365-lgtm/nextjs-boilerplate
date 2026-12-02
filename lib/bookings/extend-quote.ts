@@ -57,7 +57,7 @@ export async function quoteExtension(
 
   const { data: booking } = await serviceClient
     .from("bookings")
-    .select("id, user_id, bay_id, status, ends_at, extend_token")
+    .select("id, user_id, bay_id, status, ends_at, extend_token, event_id")
     .eq("id", bookingId)
     .single()
   if (!booking) return { ok: false, status: 404, error: "Booking not found" }
@@ -72,6 +72,10 @@ export async function quoteExtension(
 
   if (booking.status !== "confirmed") {
     return { ok: false, status: 400, error: "Only active bookings can be extended" }
+  }
+  // Private event bays are priced and paid as one event (2026-12-01).
+  if (booking.event_id) {
+    return { ok: false, status: 400, error: "Event times can't be extended online. Call (574) 444-9365." }
   }
 
   const currentEnd = new Date(booking.ends_at)

@@ -535,7 +535,7 @@ export async function POST(request: NextRequest) {
 
   const { data: activeBooking, error: activeBookingError } = await serviceClient
     .from("bookings")
-    .select("id, user_id, starts_at, ends_at, extend_token, bay_powered_on_at, roster_confirmed_at, roster_names, current_hitter, profiles!user_id(first_name)")
+    .select("id, user_id, starts_at, ends_at, extend_token, bay_powered_on_at, roster_confirmed_at, roster_names, current_hitter, event_id, profiles!user_id(first_name)")
     .eq("bay_id", bayId)
     .eq("status", "confirmed")
     .lte("starts_at", now.toISOString())
@@ -634,7 +634,12 @@ export async function POST(request: NextRequest) {
     serverTime: now.toISOString(),
   }
 
-  if (minutesRemaining <= EXTEND_PROMPT_WINDOW_MINUTES) {
+  // No "scan to extend" QR on a private event's bays (2026-12-01): the room
+  // is blocked for teardown right after, so every scan would be refused, and
+  // event time is changed by Jerrod, not from a phone. The wrap-up tip still
+  // shows; it runs off endsAt on the bay, not this prompt.
+  const isEventBooking = Boolean((booking as { event_id?: string | null }).event_id)
+  if (minutesRemaining <= EXTEND_PROMPT_WINDOW_MINUTES && !isEventBooking) {
     response.showExtendPrompt = true
     const extendUrl = new URL(`https://tee365.org/extend/${booking.id}`)
     extendUrl.searchParams.set("token", String(booking.extend_token))
