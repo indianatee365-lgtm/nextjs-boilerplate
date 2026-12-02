@@ -81,6 +81,8 @@ export default async function AdminEventPage({ params }: { params: Promise<{ id:
         prepSentAt={e.prep_sent_at ?? null}
         hasEmail={Boolean(e.contact_email)}
         prepAuto={e.prep_auto !== false}
+        followupSentAt={e.followup_sent_at ?? null}
+        followupAuto={e.followup_auto !== false}
         startsAt={e.starts_at}
         durationMinutes={durationOf(e)}
         hostRate={Number(e.host_rate) || 50}

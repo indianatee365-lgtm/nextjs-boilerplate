@@ -2,15 +2,15 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { cancelEventAction, manualPaymentAction, resendLinkAction, sendPrepAction, setHostAction } from "../actions"
+import { cancelEventAction, manualPaymentAction, resendLinkAction, sendFollowupAction, sendPrepAction, setFollowupAutoAction, setHostAction } from "../actions"
 import { hostAmountFor, hostBlocks } from "@/lib/events/host"
 
 const field = "rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white"
 
-export default function EventControls({ eventId, url, cancelled, stripePayments, askHostDefault, prepSentAt, hasEmail, prepAuto, startsAt, durationMinutes, hostRate, hostHours }: {
+export default function EventControls({ eventId, url, cancelled, stripePayments, askHostDefault, prepSentAt, hasEmail, prepAuto, followupSentAt, followupAuto, startsAt, durationMinutes, hostRate, hostHours }: {
   eventId: string; url: string; cancelled: boolean; stripePayments: { id: string; label: string }[]
   askHostDefault: boolean; prepSentAt: string | null; hasEmail: boolean
-  prepAuto: boolean; startsAt: string; durationMinutes: number; hostRate: number; hostHours: number[]
+  prepAuto: boolean; followupSentAt: string | null; followupAuto: boolean; startsAt: string; durationMinutes: number; hostRate: number; hostHours: number[]
 }) {
   const router = useRouter()
   const [msg, setMsg] = useState("")
@@ -21,6 +21,7 @@ export default function EventControls({ eventId, url, cancelled, stripePayments,
   const [refund, setRefund] = useState<string[]>(stripePayments.map((p) => p.id))
   const [askHost, setAskHost] = useState(askHostDefault)
   const [confirmPrep, setConfirmPrep] = useState(false)
+  const [confirmFu, setConfirmFu] = useState(false)
   const [hostOpen, setHostOpen] = useState(false)
   const [hRate, setHRate] = useState(String(hostRate || 50))
   const [hHours, setHHours] = useState<number[]>(hostHours)
@@ -86,6 +87,41 @@ export default function EventControls({ eventId, url, cancelled, stripePayments,
             </div>
           </>
         )}
+      </div>
+
+      <div>
+        <p className="text-xs text-neutral-400">
+          Thank-you email{followupSentAt
+            ? ` (sent ${new Date(followupSentAt).toLocaleString("en-US", { timeZone: "America/Indiana/Indianapolis", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })})`
+            : followupAuto ? " (sends by itself at 9 AM the morning after: thanks, Google review, post photos and tag us)" : " (won't send by itself)"}
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
+          {hasEmail && (
+            <button type="button" disabled={busy} className="text-brand underline"
+              onClick={() => run(() => sendFollowupAction(eventId, true))}>
+              Send me a preview
+            </button>
+          )}
+          {!followupSentAt && (
+            <button type="button" disabled={busy} className="text-brand underline"
+              onClick={() => run(() => setFollowupAutoAction(eventId, !followupAuto))}>
+              {followupAuto ? "Don't send it automatically" : "Send it automatically"}
+            </button>
+          )}
+          {!confirmFu ? (
+            <button type="button" disabled={busy} className="text-brand underline" onClick={() => setConfirmFu(true)}>
+              {followupSentAt ? "Send again now..." : "Send now..."}
+            </button>
+          ) : (
+            <>
+              <button type="button" disabled={busy} className="rounded-lg bg-brand px-3 py-1.5 font-semibold text-black"
+                onClick={() => run(async () => { setConfirmFu(false); return sendFollowupAction(eventId, false) })}>
+                Yes, send the thank-you
+              </button>
+              <button type="button" className="text-neutral-400 underline" onClick={() => setConfirmFu(false)}>Not yet</button>
+            </>
+          )}
+        </div>
       </div>
 
       <div>

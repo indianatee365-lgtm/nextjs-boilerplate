@@ -26,6 +26,8 @@ export type EventStatus = "awaiting_payment" | "deposit_paid" | "paid" | "cancel
 export interface EventRow {
   prep_sent_at?: string | null
   prep_auto?: boolean
+  followup_sent_at?: string | null
+  followup_auto?: boolean
   id: string
   token: string
   title: string

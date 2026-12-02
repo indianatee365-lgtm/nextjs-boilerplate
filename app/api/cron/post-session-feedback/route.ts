@@ -53,6 +53,8 @@ export async function GET(request: NextRequest) {
     // One feedback email per group: the second bay of a two-bay booking is
     // the same customer and the same session.
     .is("parent_booking_id", null)
+    // Private events get their own thank-you (lib/events/followup.ts) instead.
+    .is("event_id", null)
     .gte("ends_at", windowStart.toISOString())
     .lt("ends_at", windowEnd.toISOString())
 

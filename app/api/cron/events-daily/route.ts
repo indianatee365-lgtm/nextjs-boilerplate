@@ -4,6 +4,7 @@ import { addDaysToDateKey, easternDateKey } from "@/lib/time/eastern"
 import { durationOf, hostLabel, money, sendPaymentLink, whenLabel, type EventRow } from "@/lib/events"
 import { logEvent, notifyOwner } from "@/lib/observability/notify"
 import { sendEventPrep } from "@/lib/events/prep"
+import { sendEventFollowup } from "@/lib/events/followup"
 
 // Daily, morning (vercel.json). For every upcoming event not paid in full:
 //   * 2 days before the payment due date: a reminder with the link to the customer (once per stage)
@@ -64,6 +65,17 @@ export async function GET(request: NextRequest) {
     const r = await sendEventPrep(db, e, { askHost: Number(e.host_amount) === 0 })
     if (r.ok) done.push(`prep ${e.id}`)
     else if (!e.contact_email) await db.from("events").update({ prep_auto: false }).eq("id", e.id)
+  }
+  // Thank-you the morning after (review + "post your photos and tag us"),
+  // once, for events that ended in the last 36 hours. Turned off per event
+  // with followup_auto, or skipped when already sent by hand.
+  const { data: fuDue } = await db.from("events").select("*").neq("status", "cancelled")
+    .eq("followup_auto", true).is("followup_sent_at", null)
+    .lt("ends_at", new Date(nowMs).toISOString()).gt("ends_at", new Date(nowMs - 36 * 3600000).toISOString())
+  for (const e of (fuDue ?? []) as EventRow[]) {
+    const r = await sendEventFollowup(db, e)
+    if (r.ok) done.push(`followup ${e.id}`)
+    else await db.from("events").update({ followup_auto: false }).eq("id", e.id)
   }
   return NextResponse.json({ ok: true, done })
 }
