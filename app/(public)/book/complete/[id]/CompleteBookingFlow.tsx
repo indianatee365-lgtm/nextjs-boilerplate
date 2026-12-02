@@ -119,7 +119,7 @@ export default function CompleteBookingFlow({ bookingId }: { bookingId: string }
     return (
       <div className="mt-8 rounded-xl border border-white/10 bg-white/5 p-5">
         <p className="text-white">We couldn&apos;t find that reservation.</p>
-        <p className="mt-1 text-sm text-neutral-400">Call us at 574-999-0622 and we&apos;ll get it sorted out.</p>
+        <p className="mt-1 text-sm text-neutral-400">Call us at (574) 444-9365 and we&apos;ll get it sorted out.</p>
       </div>
     )
   }
@@ -129,7 +129,7 @@ export default function CompleteBookingFlow({ bookingId }: { bookingId: string }
       <div className="mt-8 rounded-xl border border-white/10 bg-white/5 p-5">
         <p className="text-white">This reservation link has expired.</p>
         <p className="mt-1 text-sm text-neutral-400">
-          Held reservations are released after 15 minutes. Call us at 574-999-0622 and we&apos;ll book another one for you.
+          Held reservations are released after 15 minutes. Call us at (574) 444-9365 and we&apos;ll book another one for you.
         </p>
       </div>
     )

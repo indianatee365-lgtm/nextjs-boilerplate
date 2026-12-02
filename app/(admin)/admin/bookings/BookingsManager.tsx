@@ -181,6 +181,7 @@ export default function BookingsManager({
   const [creating, setCreating] = useState(false)
   const [savingNew, setSavingNew] = useState(false)
   const [createMsg, setCreateMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [createdLink, setCreatedLink] = useState<{ link: string; text: string } | null>(null)
   const [createForm, setCreateForm] = useState({
     firstName: "",
     lastName: "",
@@ -871,15 +872,27 @@ export default function BookingsManager({
           <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-[#0a0a0a] p-6">
             <div className="mb-1 flex items-center justify-between">
               <h2 className="text-lg font-semibold text-white">New booking</h2>
-              <button onClick={() => setCreating(false)} className="text-neutral-400 hover:text-white"><X size={18} /></button>
+              <button onClick={() => { setCreating(false); setCreatedLink(null) }} className="text-neutral-400 hover:text-white"><X size={18} /></button>
             </div>
+            {createdLink ? (
+              <div className="space-y-4">
+                <p className="text-sm text-neutral-200">{createdLink.text}</p>
+                <div className="flex gap-2">
+                  <input readOnly value={createdLink.link} onFocus={(e) => e.target.select()} className="input w-full" aria-label="Payment link" />
+                  <button type="button" className="btn-secondary px-3 text-xs" onClick={() => navigator.clipboard.writeText(createdLink.link)}>Copy</button>
+                </div>
+                <p className="text-xs text-neutral-500">The bay is held for 15 minutes. If they don&apos;t pay by then it frees up on its own.</p>
+                <button type="button" className="btn-primary w-full" onClick={() => { setCreating(false); setCreatedLink(null) }}>Done</button>
+              </div>
+            ) : (<>
             <p className="mb-4 text-xs text-neutral-500">
-              For customers who cannot book online. Confirms immediately without taking payment,
-              the same as Confirm + SMS. Collect payment separately.
+              For customers who can&apos;t book online. &quot;Book + text payment link&quot; holds the bay for 15 minutes
+              and texts them a link to pay (uses their pack hours first). &quot;Comp&quot; books it free, no link.
             </p>
             <form
               onSubmit={async (e) => {
                 e.preventDefault()
+                const mode = ((e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "comp" ? "comp" : "link") as "link" | "comp"
                 setCreateMsg(null)
                 setSavingNew(true)
                 try {
@@ -892,10 +905,19 @@ export default function BookingsManager({
                     startTime: createForm.startTime,
                     durationMinutes: Number(createForm.durationMinutes),
                     bayId: createForm.bayId || null,
+                    mode,
                   })
-                  if (res.ok) {
+                  if (res.ok && res.link) {
+                    setCreatedLink({
+                      link: res.link,
+                      text: (res.texted ? "Held " : "Held, but the text did NOT send. Send them this link yourself. ") +
+                        (res.bayName || "a bay") + (res.texted ? " and texted them the payment link." : ""),
+                    })
+                    setCreateForm((f) => ({ ...f, firstName: "", lastName: "", phone: "", email: "", startTime: "" }))
+                    router.refresh()
+                  } else if (res.ok) {
                     setCreating(false)
-                    setCreateMsg({ ok: true, text: "Booked " + (res.bayName || "a bay") + "." })
+                    setCreateMsg({ ok: true, text: (res.coveredByPack ? "Booked " + (res.bayName || "a bay") + ", covered by their pack hours." : "Comped " + (res.bayName || "a bay") + ", no charge.") })
                     setCreateForm((f) => ({ ...f, firstName: "", lastName: "", phone: "", email: "", startTime: "" }))
                     router.refresh()
                   } else {
@@ -967,10 +989,14 @@ export default function BookingsManager({
                   {createMsg.text}
                 </p>
               )}
-              <button type="submit" className="btn-primary w-full" disabled={savingNew}>
-                {savingNew ? "Booking..." : "Create booking"}
+              <button type="submit" name="mode" value="link" className="btn-primary w-full" disabled={savingNew}>
+                {savingNew ? "Booking..." : "Book + text payment link"}
+              </button>
+              <button type="submit" name="mode" value="comp" className="w-full text-center text-sm text-neutral-400 underline" disabled={savingNew}>
+                Comp it (no charge, no link)
               </button>
             </form>
+            </>)}
           </div>
         </div>
       )}

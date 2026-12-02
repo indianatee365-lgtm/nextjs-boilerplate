@@ -4,7 +4,8 @@ import { messReminderFor } from "@/lib/bookings/mess-reminder"
 import { revalidatePath } from "next/cache"
 import { logEvent } from "@/lib/observability/notify"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
-import { sendBookingConfirmation, sendBookingCancellationSms, sendBookingRescheduledSms, sendAdminBookingSms, normalizePhone } from "@/lib/telnyx/sms"
+import { sendBookingConfirmation, sendBookingCancellationSms, sendBookingRescheduledSms, sendAdminBookingSms, sendBookingLinkSms, normalizePhone } from "@/lib/telnyx/sms"
+import { easternWallToUtc } from "@/lib/events"
 import { withSenderId } from "@/lib/telnyx/sender-id"
 import { sendBookingConfirmationEmail, sendBookingCancellationEmail, sendBookingRescheduledEmail } from "@/lib/resend/email"
 import Stripe from "stripe"
@@ -106,11 +107,13 @@ export async function confirmBookingManually(bookingId: string) {
 // existed those people were simply turned away, because /admin could view,
 // confirm and cancel bookings but had no way to create one.
 //
-// Payment is deliberately NOT modelled here. This reuses exactly what
-// confirmBookingManually already does - confirm and stamp paid_at without
-// charging - so no new money concept enters the system. How these get paid for
-// (collect at the door, comp, send a payment link) is still an open decision
-// and can be layered on top without changing any of this.
+// Two ways out (2026-12-01, Jerrod; Tee365 never takes payment in person):
+//   "link": a normal 15-minute hold, and the customer is texted the same
+//           /book/complete/<id> pay page the phone agent uses (card + waiver,
+//           then it confirms). Pack hours are applied first, like phone.
+//   "comp": confirmed at $0 right away, no link, noted as comped.
+// Before this it confirmed every booking unpaid but stamped paid_at, and read
+// the time as UTC on the server (7:00 PM was saved as 2:00 PM Eastern).
 export async function createManualBooking(input: {
   firstName: string
   lastName: string
@@ -120,7 +123,8 @@ export async function createManualBooking(input: {
   startTime: string
   durationMinutes: number
   bayId?: string | null
-}): Promise<{ ok: boolean; error?: string; bookingId?: string; bayName?: string }> {
+  mode: "link" | "comp"
+}): Promise<{ ok: boolean; error?: string; bookingId?: string; bayName?: string; link?: string; texted?: boolean; coveredByPack?: boolean }> {
   const supabase = await createClient()
   const serviceClient = await createServiceClient()
 
@@ -148,10 +152,14 @@ export async function createManualBooking(input: {
     return { ok: false, error: "Duration must be 60 to 240 minutes, in 30-minute steps." }
   }
 
-  const [y, m, d] = input.date.split("-").map(Number)
+  // The form's date and time are Eastern wall-clock; the server runs in UTC.
   const [hh, mm] = input.startTime.split(":").map(Number)
-  const startsAt = new Date(y, (m || 1) - 1, d, hh, mm, 0, 0)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || Number.isNaN(hh) || Number.isNaN(mm)) {
+    return { ok: false, error: "That date or time did not parse." }
+  }
+  const startsAt = easternWallToUtc(input.date, hh * 60 + mm)
   if (Number.isNaN(startsAt.getTime())) return { ok: false, error: "That date or time did not parse." }
+  if (startsAt.getTime() < Date.now() - 5 * 60000) return { ok: false, error: "That start time has already passed." }
   const endsAt = new Date(startsAt.getTime() + duration * 60000)
 
   // Reuse the customer's existing account when there is one, so a member keeps
@@ -175,13 +183,14 @@ export async function createManualBooking(input: {
       return { ok: false, error: "Could not create the customer account: " + (createErr?.message ?? "unknown error") }
     }
     userId = created.user.id
-    // sms_consent stays false on purpose. This person was booked by staff and
-    // has opted in to nothing, and the ones this flow exists for are precisely
-    // the ones who said they do not text.
+    // A payment link goes out by text, so like the phone agent this records
+    // their spoken OK to texts (it is how the door code reaches them too).
+    // A comp records nothing.
     await serviceClient.from("profiles").update({
       phone,
       first_name: firstName,
       last_name: lastName,
+      ...(input.mode === "link" ? { sms_consent: true } : {}),
     }).eq("id", userId)
   }
 
@@ -229,6 +238,9 @@ export async function createManualBooking(input: {
     startsAt: startsAt.toISOString(),
     durationMinutes: duration,
     source: "admin",
+    // Pack hours count for a paid booking (same as the phone agent); a comp
+    // must not burn them.
+    applyHourCredits: input.mode === "link",
   })
 
   if (!result.ok) {
@@ -239,8 +251,36 @@ export async function createManualBooking(input: {
     return { ok: false, error: result.error ?? "The booking was rejected." }
   }
 
-  await confirmBookingManually(result.bookingId)
-  return { ok: true, bookingId: result.bookingId, bayName }
+  // Pack hours covered all of it: createBooking already confirmed it.
+  if (result.amountDue === 0) {
+    await logEvent(serviceClient, "admin-booking-created", `booking=${result.bookingId} mode=${input.mode} covered=pack by=${user.id}`)
+    return { ok: true, bookingId: result.bookingId, bayName, coveredByPack: true }
+  }
+
+  if (input.mode === "comp") {
+    const { data: row } = await serviceClient.from("bookings").select("stripe_payment_intent_id").eq("id", result.bookingId).single()
+    const pi = (row as { stripe_payment_intent_id: string | null } | null)?.stripe_payment_intent_id
+    if (pi) await getStripe().paymentIntents.cancel(pi).catch(() => {})
+    await serviceClient.from("bookings").update({
+      subtotal: 0, tax: 0, total: 0, stripe_payment_intent_id: null,
+      notes: "Comped by admin, no charge",
+    }).eq("id", result.bookingId)
+    await confirmBookingManually(result.bookingId)
+    await logEvent(serviceClient, "admin-booking-created", `booking=${result.bookingId} mode=comp by=${user.id}`)
+    return { ok: true, bookingId: result.bookingId, bayName }
+  }
+
+  // Payment link: the booking stays a normal 15-minute hold until they pay.
+  const link = `https://tee365.org/book/complete/${result.bookingId}`
+  let texted = false
+  try {
+    await sendBookingLinkSms({ to: phone, firstName, bayName, startsAt, link })
+    texted = true
+  } catch (e) {
+    await logEvent(serviceClient, "admin-booking-link-sms-FAILED", `booking=${result.bookingId} err=${String(e).slice(0, 200)}`)
+  }
+  await logEvent(serviceClient, "admin-booking-created", `booking=${result.bookingId} mode=link texted=${texted} by=${user.id}`)
+  return { ok: true, bookingId: result.bookingId, bayName, link, texted }
 }
 
 export async function cancelBooking(bookingId: string, { onlyThisBay = false }: { onlyThisBay?: boolean } = {}) {
