@@ -243,8 +243,17 @@ async function handleTransferToHuman(
     if (b?.banned) bannedLine = `BANNED CALLER. ${b.banned_reason ? `Reason on file: ${b.banned_reason.slice(0, 220)}` : "No reason on file."}\n\n`
   }
 
+  // The phone rings the moment this lands, so the notification banner is all
+  // Jerrod sees (2026-12-02). One line says it all: paid or not, who, why.
+  const verdict = bannedLine ? "\u26D4 BANNED"
+    : paymentStatus.startsWith("PAID") ? "\u2705 PAID"
+      : paymentStatus.startsWith("NOT PAID") ? "\u{1F534} NOT PAID"
+        : "\u26A0\uFE0F CHECK PAYMENT"
+  const shortReason = reason.length > 70 ? reason.slice(0, 67).trimEnd() + "..." : reason
+  const headline = `${verdict} \u00B7 ${displayName} \u00B7 ${shortReason}\n\n`
+
   await Promise.allSettled([
-    notifyOwner(`${bannedLine}${paymentStatus}\n\nTee365 call transfer: ${who} - ${reason}. Connecting to you now. If your phone doesn't ring in the next minute, call them back - the transfer may have failed silently.`),
+    notifyOwner(`${headline}${bannedLine}${paymentStatus}\n\nTee365 call transfer: ${who} - ${reason}. Connecting to you now. If your phone doesn't ring in the next minute, call them back - the transfer may have failed silently.`),
     logEvent(supabase, "call-transfer-initiated", `caller=${callerPhone} name=${displayName} (self-reported=${selfReportedName ?? "none"}, profile=${profileName ?? "none"}) reason=${reason}`),
   ])
 
