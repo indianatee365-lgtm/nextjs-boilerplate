@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server"
+import { NextRequest, NextResponse, after } from "next/server"
 import { timingSafeEqual } from "crypto"
 import { sendInfoSms, sendBookingLinkSms, sendBookingStartLinkSms } from "@/lib/telnyx/sms"
 import { createServiceClient } from "@/lib/supabase/server"
@@ -219,6 +219,8 @@ async function handleCaptureEventLead(args: Record<string, string>, callerPhone:
 // rang and nobody found out. This custom function tool alerts the owner
 // immediately, before attempting the live transfer, so a failure on Telnyx's
 // side is no longer silent.
+const TRANSFER_HEAD_START_MS = 8000
+
 async function handleTransferToHuman(
   args: Record<string, string>,
   callerPhone: string,
@@ -253,7 +255,7 @@ async function handleTransferToHuman(
   const headline = `${verdict} \u00B7 ${displayName} \u00B7 ${shortReason}\n\n`
 
   await Promise.allSettled([
-    notifyOwner(`${headline}${bannedLine}${paymentStatus}\n\nTee365 call transfer: ${who} - ${reason}. Connecting to you now. If your phone doesn't ring in the next minute, call them back - the transfer may have failed silently.`),
+    notifyOwner(`${headline}${bannedLine}${paymentStatus}\n\nTee365 call transfer: ${who} - ${reason}. Ringing you in about 8 seconds. If your phone doesn't ring in the next minute, reach them back - the transfer may have failed silently.`),
     logEvent(supabase, "call-transfer-initiated", `caller=${callerPhone} name=${displayName} (self-reported=${selfReportedName ?? "none"}, profile=${profileName ?? "none"}) reason=${reason}`),
   ])
 
@@ -264,29 +266,53 @@ async function handleTransferToHuman(
     return "I'm having trouble connecting you right now. I've sent your number to our team and they'll call you back shortly."
   }
 
-  try {
-    const res = await fetch(controlUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        type: "transfer",
-        destination: { type: "number", number: OWNER_PHONE },
-        content: "Please hold while I connect you with someone who can help.",
-      }),
-    })
-    if (!res.ok) {
-      const bodyText = await res.text().catch(() => "")
-      console.error("[transfer_to_human] control API call failed", { status: res.status, bodyText })
-      await logEvent(supabase, "call-transfer-control-FAILED", `status=${res.status} body=${bodyText.slice(0, 200)} caller=${callerPhone}`)
-      return "I'm having trouble connecting you right now. I've sent your number to our team and they'll call you back shortly."
+  // Head start (2026-12-02, Jerrod): the alert text lands the moment his
+  // phone rings, so all he could read was "NOT PAID". The transfer now waits
+  // TRANSFER_HEAD_START_MS after the alert so he has read it before it rings.
+  // The wait runs after this tool has answered (after()), because the
+  // transfer_to_human tool has a 15-second limit in Vapi and the caller would
+  // otherwise hear "something went wrong" on a slow lookup. A spoken warm
+  // transfer is not possible: our Vapi number is on Telnyx, and Vapi's warm
+  // transfer modes only work on Twilio.
+  after(async () => {
+    await new Promise((r) => setTimeout(r, TRANSFER_HEAD_START_MS))
+    let failure: string | null = null
+    try {
+      const res = await fetch(controlUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "transfer",
+          destination: { type: "number", number: OWNER_PHONE },
+          content: "Connecting you now.",
+        }),
+      })
+      if (!res.ok) {
+        const bodyText = await res.text().catch(() => "")
+        console.error("[transfer_to_human] control API call failed", { status: res.status, bodyText })
+        failure = `status=${res.status} body=${bodyText.slice(0, 200)}`
+      }
+    } catch (err) {
+      console.error("[transfer_to_human] control API threw", err)
+      failure = String(err).slice(0, 200)
     }
-  } catch (err) {
-    console.error("[transfer_to_human] control API threw", err)
-    await logEvent(supabase, "call-transfer-control-FAILED", `${String(err).slice(0, 200)} caller=${callerPhone}`)
-    return "I'm having trouble connecting you right now. I've sent your number to our team and they'll call you back shortly."
-  }
+    if (failure) {
+      await logEvent(supabase, "call-transfer-control-FAILED", `${failure} caller=${callerPhone}`)
+      await Promise.allSettled([
+        notifyOwner(`Transfer FAILED for ${who}. They are still on with the phone agent or hung up. Text them back from Admin > SMS.`),
+        fetch(controlUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: "say",
+            content: "I'm having trouble connecting you right now. I've sent your number to our team and they'll reach out to you shortly.",
+          }),
+        }),
+      ])
+    }
+  })
 
-  return "Please hold while I connect you with someone who can help."
+  return "Please hold for just a moment while I get someone for you. Stay on the line."
 }
 
 // Shared by handleCheckAvailability and handleCreatePhoneBooking - we never
