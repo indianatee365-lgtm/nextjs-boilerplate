@@ -283,8 +283,9 @@ async function handleTransferToHuman(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           type: "transfer",
+          // No spoken content: the tool's own hold line (set in Vapi) already
+          // told the caller to stay on the line, in the agent's voice.
           destination: { type: "number", number: OWNER_PHONE },
-          content: "Connecting you now.",
         }),
       })
       if (!res.ok) {
