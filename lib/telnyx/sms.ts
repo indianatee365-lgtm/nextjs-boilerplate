@@ -357,20 +357,23 @@ export async function sendAccessCodeReminder({
   // ask. Derived from the same constant the door schedule uses.
   const activeFrom = fmt(doorOpensAt(startsAt))
   const handoff = previousGroupUntil
-    ? "\n\nThe group before you has " + bayName + " until " + fmt(previousGroupUntil) +
+    ? "\n\n👥 The group before you has " + bayName + " until " + fmt(previousGroupUntil) +
       ". Come on in and grab a seat, your time starts at " + timeStr + "."
     : ""
 
+  // One line per fact with an emoji, plus map link and call number (2026-12-01, Jerrod).
   await sendSms(
     to,
-    "Tee365 reminder: " + firstName + ", your session in " + bayName + " starts at " + timeStr + "." +
-      "\n\nAccess code: " + accessCode +
-      "\nCode becomes active at " + activeFrom + "." +
+    "⛳ Tee365: " + firstName + ", you're in " + bayName + " at " + timeStr +
+      "\n🔑 Door code: " + accessCode +
+      "\n🚪 Code works from " + activeFrom + " (not before)" +
       "\n\n1️⃣ Tap the keypad to wake it up" +
       "\n2️⃣ Enter your code" +
       "\n3️⃣ Press the checkmark" +
       handoff +
       (messReminder ? MESS_REMINDER_SMS : "") +
+      "\n\n📍 4615 Grape Rd, Mishawaka: https://maps.google.com/?q=Tee365+4615+Grape+Rd+Mishawaka+IN" +
+      "\n📞 Questions? (574) 444-9365" +
       "\n\nReply STOP to opt out.",
     "access-code-reminder",
     `PIN ${accessCode}`
