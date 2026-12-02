@@ -499,6 +499,24 @@ function doorText(e: EventRow): string {
   return `Door code: ${e.door_pin}. The door opens for you at ${t(start - EVENT_BUFFER_MIN * 60000)} (the code won't work before then), and the bays turn on at ${t(start - EVENT_BAYS_EARLY_MIN * 60000)}. The code works until ${t(new Date(e.ends_at).getTime() + EVENT_BUFFER_MIN * 60000)}.`
 }
 
+// Door code text, one line per fact with an emoji (2026-12-01, Jerrod).
+// Emojis make it a unicode SMS (shorter segments); fine for one text per event.
+const MAPS_URL = "https://maps.google.com/?q=Tee365+4615+Grape+Rd+Mishawaka+IN"
+function doorSms(e: EventRow): string {
+  const tz = "America/Indiana/Indianapolis"
+  const t = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" })
+  const start = new Date(e.starts_at).getTime()
+  return [
+    `⛳ Tee365: ${e.title} today`,
+    `🔑 Door code: ${e.door_pin}`,
+    `🚪 Door opens ${t(start - EVENT_BUFFER_MIN * 60000)} (the code won't work before then)`,
+    `🏌️ Bays turn on ${t(start - EVENT_BAYS_EARLY_MIN * 60000)}`,
+    `⏰ Code works until ${t(new Date(e.ends_at).getTime() + EVENT_BUFFER_MIN * 60000)}`,
+    `📍 4615 Grape Rd, Mishawaka: ${MAPS_URL}`,
+    "📞 Questions? (574) 444-9365",
+  ].join("\n")
+}
+
 export async function runEventDoors(db: SupabaseClient, now: Date): Promise<string[]> {
   const { data } = await db.from("events").select("*")
     .lt("starts_at", new Date(now.getTime() + 2 * 86400000).toISOString()).gt("ends_at", new Date(now.getTime() - 3 * 86400000).toISOString())
@@ -538,7 +556,7 @@ export async function runEventDoors(db: SupabaseClient, now: Date): Promise<stri
           }
           if (e.sms_ok && e.contact_phone) {
             try {
-              await sendEventText({ to: e.contact_phone, kind: "event-door-code", body: `Tee365: ${e.title} today. ${doorText(e)} 4615 Grape Rd, Mishawaka.` })
+              await sendEventText({ to: e.contact_phone, kind: "event-door-code", body: doorSms(e) })
               ok = true
             } catch (err) { await logFailure(db, "event-code-sms-FAILED", `event=${e.id} err=${String(err).slice(0, 200)}`) }
           }
