@@ -18,6 +18,8 @@ import {
 
 import { parseReportedTime, findBookingAt, formatFacilityTime } from "@/lib/incidents"
 import { describeCallerPaymentStatus } from "@/lib/bookings/payment-check"
+import { getPricePerHour, getSeasonType, PREMIUM_START_HOUR, PREMIUM_END_HOUR } from "@/lib/pricing/engine"
+import { getDiscount, effectivePercent } from "@/lib/admin/discounts"
 
 const OWNER_PHONE = "+15749990622"
 
@@ -560,6 +562,55 @@ async function handleSendBookingLink(args: Record<string, string>, callerPhone: 
   return "Sent the booking link" + forWhat + ". Tell them it is on its way and they pick their time on the page."
 }
 
+// Read-only bay price lookup for the phone agent (2026-12-03, testing on a
+// copy of the assistant first). Reads the same pricing_rules table and the
+// same site-wide sale switch as checkout (lib/bookings/create.ts), so what she
+// quotes is what the booking page charges. Member, veteran and coupon
+// discounts are per-account and are NOT included; the result says so.
+function hourLabel(h: number): string {
+  const hr = h % 12 === 0 ? 12 : h % 12
+  return `${hr} ${h < 12 || h === 24 ? "AM" : "PM"}`
+}
+
+function dollars(n: number): string {
+  return Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`
+}
+
+async function handleGetBayPrice(args: Record<string, string>): Promise<string> {
+  const supabase = await createServiceClient()
+  const { data } = await supabase.from("pricing_rules").select("season_type, day_type, time_type, price_per_hour")
+  const rules: Record<string, number> = {}
+  for (const r of (data ?? []) as { season_type: string; day_type: string; time_type: string; price_per_hour: number | string }[]) {
+    rules[`${r.season_type}|${r.day_type}|${r.time_type}`] = Number(r.price_per_hour)
+  }
+  if (!Object.keys(rules).length) return "Prices are not available right now. Current rates are on the website."
+  const sale = effectivePercent(await getDiscount(supabase, "booking_hours"))
+  const afterSale = (n: number) => Math.round(n * (100 - sale)) / 100
+  const saleNote = sale > 0 ? ` A ${sale}% off sale is running now, already included.` : ""
+  const tail = " Prices are per bay, per hour, for up to 4 players. Member and veteran discounts come off at checkout."
+
+  const window = `Prime time is ${hourLabel(PREMIUM_START_HOUR)} to ${hourLabel(PREMIUM_END_HOUR)}.`
+
+  if (args.date && args.start_time) {
+    const start = parseSlotDate(args.date, args.start_time)
+    if (!start) return "I need the date as YYYY-MM-DD and the start time as HH:MM in 24-hour time."
+    const { pricePerHour, context } = getPricePerHour(rules, start)
+    const rate = afterSale(pricePerHour)
+    const label = new Intl.DateTimeFormat("en-US", {
+      timeZone: BOOKING_TIMEZONE, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit",
+    }).format(start)
+    const kind = `${context.dayType === "weekend" ? "weekend" : "weekday"} ${context.timeType === "premium" ? "prime time" : "off-peak"}`
+    const mins = validDuration(args.duration_minutes)
+    const total = mins ? ` For ${mins / 60} hours that is ${dollars(afterSale(pricePerHour * (mins / 60)))}.` : ""
+    return `${label} is ${kind}: ${dollars(rate)} an hour.${total}${saleNote}${tail}`
+  }
+
+  const season = getSeasonType(new Date())
+  const r = (d: string, t: string) => dollars(afterSale(rules[`${season}|${d}|${t}`] ?? 0))
+  return `Current ${season === "on" ? "winter" : "summer"} rates: weekdays ${r("weekday", "non_premium")} an hour off-peak and ${r("weekday", "premium")} prime time; ` +
+    `weekends ${r("weekend", "non_premium")} off-peak and ${r("weekend", "premium")} prime time. ${window}${saleNote}${tail}`
+}
+
 async function handleCheckAvailability(args: Record<string, string>, callerPhone: string): Promise<string> {
   const startDate = parseSlotDate(args.date, args.start_time)
   const duration = validDuration(args.duration_minutes)
@@ -1072,6 +1123,8 @@ export async function POST(request: NextRequest) {
         result = await handleTransferToHuman(args, callerPhone, msg.call)
       } else if (name === "send_booking_link") {
         result = await handleSendBookingLink(args, callerPhone)
+      } else if (name === "get_bay_price") {
+        result = await handleGetBayPrice(args)
       } else if (name === "check_availability") {
         result = await handleCheckAvailability(args, callerPhone)
       } else if (name === "create_phone_booking") {
