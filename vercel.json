@@ -13,10 +13,6 @@
       "schedule": "0 14 * * *"
     },
     {
-      "path": "/api/cron/founders-day-notice",
-      "schedule": "0 12 * * *"
-    },
-    {
       "path": "/api/cron/founder-monthly-hours",
       "schedule": "0 9 * * *"
     },
@@ -47,10 +43,6 @@
     {
       "path": "/api/cron/watchdog",
       "schedule": "*/5 * * * *"
-    },
-    {
-      "path": "/api/cron/funnel-checkin",
-      "schedule": "0 13 27 11 *"
     }
   ]
 }

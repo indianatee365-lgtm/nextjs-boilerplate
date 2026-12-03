@@ -102,7 +102,7 @@ export default async function AnnouncementBar() {
   // /join at all.
   return (
     <Bar href="/join">
-      <span>Birdie &amp; Eagle memberships are on sale now</span>
+      <span>Birdie &amp; Eagle memberships are available now</span>
       <span aria-hidden="true">→</span>
     </Bar>
   )

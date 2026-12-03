@@ -47,7 +47,7 @@ export default async function Info() {
           <div className="w-full rounded-2xl border border-[color:var(--brandLine)] bg-white/5 p-6">
             <h3 className="text-lg font-semibold text-white">Birdie &amp; Eagle Memberships</h3>
             <p className="mt-2 text-sm text-neutral-300">
-              On sale now. Discounted bay time, priority booking windows, no contract.
+              Available now. Discounted bay time, priority booking windows, no contract.
             </p>
 
             {(birdie || eagle) && (
