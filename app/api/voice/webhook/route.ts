@@ -605,10 +605,21 @@ async function handleGetBayPrice(args: Record<string, string>): Promise<string> 
     return `${label} is ${kind}: ${dollars(rate)} an hour.${total}${saleNote}${tail}`
   }
 
-  const season = getSeasonType(new Date())
+  // The prompt only carries today's date, not the clock, so callers saying
+  // "right now" got "depends if it's before or after 4" (test 2026-12-03).
+  // Always state the price for a session starting now.
+  const now = new Date()
+  const nowPrice = getPricePerHour(rules, now)
+  const nowLabel = new Intl.DateTimeFormat("en-US", {
+    timeZone: BOOKING_TIMEZONE, weekday: "long", hour: "numeric", minute: "2-digit",
+  }).format(now)
+  const nowKind = `${nowPrice.context.dayType === "weekend" ? "weekend" : "weekday"} ${nowPrice.context.timeType === "premium" ? "prime time" : "off-peak"}`
+  const nowLine = ` It is ${nowLabel} now, so a session starting now is ${nowKind}: ${dollars(afterSale(nowPrice.pricePerHour))} an hour.`
+
+  const season = getSeasonType(now)
   const r = (d: string, t: string) => dollars(afterSale(rules[`${season}|${d}|${t}`] ?? 0))
   return `Current ${season === "on" ? "winter" : "summer"} rates: weekdays ${r("weekday", "non_premium")} an hour off-peak and ${r("weekday", "premium")} prime time; ` +
-    `weekends ${r("weekend", "non_premium")} off-peak and ${r("weekend", "premium")} prime time. ${window}${saleNote}${tail}`
+    `weekends ${r("weekend", "non_premium")} off-peak and ${r("weekend", "premium")} prime time. ${window}${nowLine}${saleNote}${tail}`
 }
 
 async function handleCheckAvailability(args: Record<string, string>, callerPhone: string): Promise<string> {
