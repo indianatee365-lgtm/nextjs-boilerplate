@@ -618,6 +618,12 @@ async function handleCheckAvailability(args: Record<string, string>, callerPhone
   if (!startDate || !duration) {
     return "I need a valid date, start time, and a duration between 1 and 4 hours in 30-minute increments."
   }
+  // A start more than 10 minutes in the past is gone; say so instead of
+  // reporting the bay as "open" (found testing 2026-12-03: "today at 8 AM"
+  // asked in the afternoon).
+  if (startDate.getTime() < Date.now() - 10 * 60000) {
+    return "That time has already passed. Would you like a later time today, or a different day?"
+  }
   const endDate = new Date(startDate.getTime() + duration * 60000)
 
   const supabase = await createServiceClient()
