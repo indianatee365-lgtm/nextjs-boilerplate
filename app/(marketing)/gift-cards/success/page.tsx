@@ -5,6 +5,7 @@ import Stripe from "stripe"
 import { createServiceClient } from "@/lib/supabase/server"
 import { randomBytes } from "crypto"
 import { bonusFor, isBonusLive, BONUS_RULES_TEXT } from "@/lib/promos/holiday-bonus-rules"
+import { bonusRulesText } from "@/lib/campaigns/gift-bonus"
 
 function getStripe() {
   return new Stripe(process.env.STRIPE_SECRET_KEY!, {
@@ -36,7 +37,11 @@ export default async function GiftCardSuccessPage({
   const { recipientName, recipientEmail, senderName, amountCents, senderEmail, bonusTo, deliverOn } = pi.metadata!
   const arrives = deliverOn ? `${deliverDateLabel(deliverOn)} at ${GIFT_DELIVER_TIME_LABEL} Eastern` : null
   const amount = parseInt(amountCents) / 100
-  const bonus = isBonusLive(new Date(pi.created * 1000)) ? bonusFor(amount) : 0
+  // Black Friday 2026 (legacy) or a campaign sale bonus stamped on the payment (lib/campaigns).
+  const campaignBonus = Number(pi.metadata?.bonusAmount) || 0
+  const bonus = campaignBonus > 0 ? campaignBonus : isBonusLive(new Date(pi.created * 1000)) ? bonusFor(amount) : 0
+  const bonusName = campaignBonus > 0 ? (pi.metadata?.bonusName || "sale") : "Black Friday"
+  const bonusRules = campaignBonus > 0 ? bonusRulesText(pi.metadata as Record<string, string>) : BONUS_RULES_TEXT
   const bonusEmail = bonusTo !== "gift" && senderEmail ? senderEmail : recipientEmail
   const stripePaymentId = pi.id
 
@@ -82,7 +87,7 @@ export default async function GiftCardSuccessPage({
         </p>
         {bonus > 0 && (
           <p className="text-neutral-300 -mt-4 mb-8 text-sm">
-            Plus a ${bonus} Black Friday bonus card, emailed to <strong className="text-white">{bonusEmail}</strong>{arrives && bonusEmail === recipientEmail ? " with the gift" : ""}. {BONUS_RULES_TEXT}
+            Plus a ${bonus} {bonusName} bonus card, emailed to <strong className="text-white">{bonusEmail}</strong>{arrives && bonusEmail === recipientEmail ? " with the gift" : ""}. {bonusRules}
           </p>
         )}
         <div className="bg-black/30 rounded-xl px-6 py-5 mb-4">

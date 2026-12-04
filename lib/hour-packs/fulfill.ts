@@ -32,6 +32,9 @@ export interface HourPackMeta {
   buyerEmail?: string
   /** YYYY-MM-DD: email the gift that morning instead of right away. */
   deliverOn?: string
+  /** Extra hours from a campaign sale (lib/campaigns), stamped at checkout. */
+  bonusHours?: number
+  campaignId?: string
 }
 
 /**
@@ -50,14 +53,17 @@ export async function fulfillHourPack(db: Db, pi: { id: string; amount_received:
   const expires = packExpiry(dated ? deliverAt(dated) : new Date())
   const credited = meta.mode === "self" && Boolean(meta.userId)
   const code = credited ? null : randomBytes(6).toString("hex").toUpperCase().match(/.{4}/g)!.join("-")
-  const label = `${pack.hours}-hour pack`
+  const bonus = Math.max(0, Number(meta.bonusHours) || 0)
+  const totalHours = pack.hours + bonus
+  const label = bonus > 0 ? `${pack.hours}-hour pack + ${bonus} bonus hour${bonus === 1 ? "" : "s"}` : `${pack.hours}-hour pack`
 
   const { error } = await db.from("hour_credits").insert({
     code,
     user_id: credited ? meta.userId : null,
     redeemed_at: credited ? new Date().toISOString() : null,
-    hours: pack.hours,
-    hours_remaining: pack.hours,
+    hours: totalHours,
+    hours_remaining: totalHours,
+    campaign_id: meta.campaignId ?? null,
     reason: `${label} (${meta.mode === "gift" ? `gift from ${meta.senderName}` : "purchased"})`,
     expires_at: expires.toISOString(),
     active: true,
@@ -80,8 +86,8 @@ export async function fulfillHourPack(db: Db, pi: { id: string; amount_received:
     if (credited) {
       await sendFounderMessage({
         to: meta.recipientEmail, firstName: meta.recipientName,
-        subject: `Your ${pack.hours} hours are ready at Tee365`,
-        heading: `${pack.hours} hours added to your account`,
+        subject: `Your ${totalHours} hours are ready at Tee365`,
+        heading: `${totalHours} hours added to your account`,
         paragraphs: [
           `Thanks for buying a ${label}. The hours are already on your account and apply automatically when you book.`,
           `Use them by ${useBy}.`,
@@ -91,10 +97,10 @@ export async function fulfillHourPack(db: Db, pi: { id: string; amount_received:
     } else if (meta.mode === "gift") {
       const giftEmail = {
         to: meta.recipientEmail, firstName: meta.recipientName,
-        subject: `${meta.senderName} sent you ${pack.hours} hours of golf at Tee365`,
-        heading: `${pack.hours} hours of golf, from ${meta.senderName}`,
+        subject: `${meta.senderName} sent you ${totalHours} hours of golf at Tee365`,
+        heading: `${totalHours} hours of golf, from ${meta.senderName}`,
         paragraphs: [
-          `${meta.senderName} gave you ${pack.hours} hours on the golf simulators at Tee365 in Mishawaka.`,
+          `${meta.senderName} gave you ${totalHours} hours on the golf simulators at Tee365 in Mishawaka.`,
           `Your code: ${code}`,
           how,
           `Good through ${useBy}.`,
@@ -105,12 +111,12 @@ export async function fulfillHourPack(db: Db, pi: { id: string; amount_received:
         const queued = await scheduleGiftDelivery(db, {
           kind: "hour_pack", stripePaymentId: pi.id, deliverOn: dated, recipientEmail: meta.recipientEmail,
           buyerEmail: meta.buyerEmail ?? null,
-          email: { template: "founder", args: giftEmail, notice: { buyerName: meta.senderName, recipientName: meta.recipientName, what: `${pack.hours} hours of golf` } },
+          email: { template: "founder", args: giftEmail, notice: { buyerName: meta.senderName, recipientName: meta.recipientName, what: `${totalHours} hours of golf` } },
         })
         if (queued && meta.buyerEmail) {
           await sendGiftScheduledNotice(db, {
             buyerEmail: meta.buyerEmail, buyerName: meta.senderName, recipientName: meta.recipientName,
-            recipientEmail: meta.recipientEmail, what: `${pack.hours} hours of golf`, code, deliverOn: dated,
+            recipientEmail: meta.recipientEmail, what: `${totalHours} hours of golf`, code, deliverOn: dated,
           })
         }
       } else {
@@ -118,15 +124,15 @@ export async function fulfillHourPack(db: Db, pi: { id: string; amount_received:
         if (meta.buyerEmail) {
           await sendGiftDeliveredNotice(db, {
             buyerEmail: meta.buyerEmail, buyerName: meta.senderName, recipientName: meta.recipientName,
-            recipientEmail: meta.recipientEmail, what: `${pack.hours} hours of golf`, scheduled: false,
+            recipientEmail: meta.recipientEmail, what: `${totalHours} hours of golf`, scheduled: false,
           })
         }
       }
     } else {
       await sendFounderMessage({
         to: meta.recipientEmail, firstName: meta.recipientName,
-        subject: `Your ${pack.hours}-hour pack code for Tee365`,
-        heading: `Your ${pack.hours} hours are ready`,
+        subject: `Your ${totalHours}-hour pack code for Tee365`,
+        heading: `Your ${totalHours} hours are ready`,
         paragraphs: [
           `Thanks for buying a ${label}.`,
           `Your code: ${code}`,

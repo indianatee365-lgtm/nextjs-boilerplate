@@ -5,6 +5,7 @@ import { Fragment, useState, useEffect, useCallback, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { trackFunnel } from "@/lib/funnel"
 import { calculateBookingPrice, getPricingContext } from "@/lib/pricing/engine"
+import { bayDiscount, type BaySale } from "@/lib/campaigns/rules"
 import {
   GROUNDS_CREW_BOOK_AHEAD_HOURS,
   groundsCrewDateKey,
@@ -37,7 +38,7 @@ interface Disclosure { id: string; title: string; body: string }
 interface ReservedBooking { id: string; clientSecret: string | null; customerSessionClientSecret: string | null; amountDue: number | null; expiresAt: Date }
 
 type CouponCheck =
-  | { code: string; valid: true; discountType: "percent" | "fixed"; discountValue: number }
+  | { code: string; valid: true; discountType?: "percent" | "fixed"; discountValue: number; saleCode?: boolean }
   | { code: string; valid: false; error: string }
 interface NextAvailable { date: Date; slot: SlotData; bay: Bay }
 
@@ -170,6 +171,7 @@ export default function BookingFlow({
   prefillStart = null,
   prefillSecondBay = false,
   heldBooking = null,
+  sale = null,
 }: {
   bays: Bay[]
   advanceDays: number
@@ -190,6 +192,8 @@ export default function BookingFlow({
   prefillStart?: string | null
   prefillSecondBay?: boolean
   heldBooking?: { id: string; bayName: string; startsAt: string; total: number } | null
+  /** Live campaign sale on bay time (Admin > Campaigns). Display only; the server decides the charge. */
+  sale?: { name: string; bay: BaySale; eligible: boolean; code: string | null } | null
 }) {
   const router = useRouter()
   // A link texted by the phone agent arrives as /book?date=&duration=. Landing
@@ -246,7 +250,7 @@ export default function BookingFlow({
         const data = await res.json()
         setCouponCheck(
           data.valid
-            ? { code, valid: true, discountType: data.discountType, discountValue: Number(data.discountValue) }
+            ? { code, valid: true, discountType: data.discountType, discountValue: Number(data.discountValue ?? 0), saleCode: Boolean(data.saleCode) }
             : { code, valid: false, error: data.error ?? "Invalid coupon code" },
         )
       } catch {
@@ -710,12 +714,19 @@ export default function BookingFlow({
   // Only a check for the code currently in the box counts, so editing the
   // code drops the old discount straight away.
   const couponApplied = couponCheck && couponCheck.valid && couponCheck.code === couponCode.trim() ? couponCheck : null
+  // Campaign sale on bay time: everyone, or eligible accounts, or with its code typed in the coupon box.
+  const saleOn = Boolean(sale && (sale.code ? couponApplied?.saleCode : sale.eligible))
+  const saleOff = saleOn && sale && selectedStart
+    ? bayDiscount(sale.bay, new Date(selectedStart.startsAt), selectedDuration, selectedStart.pricePerHour)
+    : null
   const pricingPreview = selectedStart
     ? calculateBookingPrice({
         pricePerHour: selectedStart.pricePerHour,
         durationMinutes: selectedDuration,
         membershipDiscountPercent,
         veteranDiscountPercent,
+        promoDiscountPercent: saleOff?.percent ?? 0,
+        promoDiscountFixed: saleOff?.fixed ?? 0,
         couponDiscountType: couponApplied?.discountType,
         couponDiscountValue: couponApplied?.discountValue ?? 0,
         creditHours: useFreeHours ? availableCreditHours : 0,
@@ -741,6 +752,8 @@ export default function BookingFlow({
         durationMinutes: selectedDuration,
         membershipDiscountPercent,
         veteranDiscountPercent,
+        promoDiscountPercent: saleOff?.percent ?? 0,
+        promoDiscountFixed: sale?.bay.mode === "per_booking" ? 0 : saleOff?.fixed ?? 0,
         ...(couponApplied?.discountType === "percent"
           ? { couponDiscountType: couponApplied.discountType, couponDiscountValue: couponApplied.discountValue ?? 0 }
           : {}),
@@ -1075,7 +1088,12 @@ export default function BookingFlow({
                     >
                       <span className={open ? "" : "line-through"}>{slot.label}</span>
                       <span className={["mt-0.5 text-[11px]", open ? (isSelected ? "text-brand" : "text-neutral-400") : "text-neutral-600"].join(" ")}>
-                        {open ? `$${slot.pricePerHour}/hr` : "Booked"}
+                        {open ? (() => {
+                          const sd = saleOn && sale ? bayDiscount(sale.bay, new Date(slot.startsAt), selectedDuration, slot.pricePerHour) : null
+                          return sd?.salePricePerHour != null
+                            ? <><span className="line-through opacity-60">${slot.pricePerHour}</span> <span className="text-brand">${sd.salePricePerHour}/hr</span></>
+                            : `$${slot.pricePerHour}/hr`
+                        })() : "Booked"}
                       </span>
                     </button>
                     </Fragment>
@@ -1197,6 +1215,12 @@ export default function BookingFlow({
               <div className="flex justify-between text-green-400">
                 <span>Free hours ({pricingPreview.creditHoursApplied} hr{pricingPreview.creditHoursApplied !== 1 ? "s" : ""})</span>
                 <span>−${pricingPreview.creditDiscount.toFixed(2)}</span>
+              </div>
+            )}
+            {pricingPreview.promoDiscount > 0 && (
+              <div className="flex justify-between text-green-400">
+                <span>{sale?.name ?? "Sale"}</span>
+                <span>−${pricingPreview.promoDiscount.toFixed(2)}</span>
               </div>
             )}
             {pricingPreview.membershipDiscount > 0 && (

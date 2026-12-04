@@ -19,7 +19,8 @@ import {
 import { parseReportedTime, findBookingAt, formatFacilityTime } from "@/lib/incidents"
 import { describeCallerPaymentStatus } from "@/lib/bookings/payment-check"
 import { getPricePerHour, getSeasonType, PREMIUM_START_HOUR, PREMIUM_END_HOUR } from "@/lib/pricing/engine"
-import { getDiscount, effectivePercent } from "@/lib/admin/discounts"
+import { getLiveSale } from "@/lib/campaigns/server"
+import { bayDiscount, describeAudience, describeBay, endsWord } from "@/lib/campaigns/rules"
 
 const OWNER_PHONE = "+15749990622"
 
@@ -584,25 +585,33 @@ async function handleGetBayPrice(args: Record<string, string>): Promise<string> 
     rules[`${r.season_type}|${r.day_type}|${r.time_type}`] = Number(r.price_per_hour)
   }
   if (!Object.keys(rules).length) return "Prices are not available right now. Current rates are on the website."
-  const sale = effectivePercent(await getDiscount(supabase, "booking_hours"))
-  const afterSale = (n: number) => Math.round(n * (100 - sale)) / 100
-  const saleNote = sale > 0 ? ` A ${sale}% off sale is running now, already included.` : ""
   const tail = " Prices are per bay, per hour, for up to 4 players. Member and veteran discounts come off at checkout."
-
   const window = `Prime time is ${hourLabel(PREMIUM_START_HOUR)} to ${hourLabel(PREMIUM_END_HOUR)}.`
+
+  // Campaign sale (Admin > Campaigns). Checkout applies it; here we only say it.
+  const live = await getLiveSale()
+  const bay = live?.sale.bay?.on ? live.sale.bay : undefined
+  const who = live ? describeAudience(live.sale) : ""
+  const saleFor = (start: Date, minutes: number, rate: number): string => {
+    if (!live || !bay) return ""
+    const d = bayDiscount(bay, start, minutes, rate)
+    if (!d) return ` The ${live.campaign.name} sale does not cover this time.`
+    const total = Math.max(0, rate * (minutes / 60) * (1 - d.percent / 100) - d.fixed)
+    const each = d.salePricePerHour != null ? `${dollars(d.salePricePerHour)} an hour, ` : ""
+    return ` SALE: with the ${live.campaign.name} sale (${describeBay(bay)}${who ? `, ${who}` : ""}) it is ${each}${dollars(Math.round(total * 100) / 100)} for ${minutes / 60} hours. The sale ends ${endsWord(live.campaign.ends_at)}.`
+  }
 
   if (args.date && args.start_time) {
     const start = parseSlotDate(args.date, args.start_time)
     if (!start) return "I need the date as YYYY-MM-DD and the start time as HH:MM in 24-hour time."
     const { pricePerHour, context } = getPricePerHour(rules, start)
-    const rate = afterSale(pricePerHour)
     const label = new Intl.DateTimeFormat("en-US", {
       timeZone: BOOKING_TIMEZONE, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit",
     }).format(start)
     const kind = `${context.dayType === "weekend" ? "weekend" : "weekday"} ${context.timeType === "premium" ? "prime time" : "off-peak"}`
     const mins = validDuration(args.duration_minutes)
-    const total = mins ? ` For ${mins / 60} hours that is ${dollars(afterSale(pricePerHour * (mins / 60)))}.` : ""
-    return `${label} is ${kind}: ${dollars(rate)} an hour.${total}${saleNote}${tail}`
+    const total = mins ? ` For ${mins / 60} hours that is ${dollars(pricePerHour * (mins / 60))}.` : ""
+    return `${label} is ${kind}: ${dollars(pricePerHour)} an hour regular price.${total}${saleFor(start, mins ?? 60, pricePerHour)}${tail}`
   }
 
   // The prompt only carries today's date, not the clock, so callers saying
@@ -614,12 +623,15 @@ async function handleGetBayPrice(args: Record<string, string>): Promise<string> 
     timeZone: BOOKING_TIMEZONE, weekday: "long", hour: "numeric", minute: "2-digit",
   }).format(now)
   const nowKind = `${nowPrice.context.dayType === "weekend" ? "weekend" : "weekday"} ${nowPrice.context.timeType === "premium" ? "prime time" : "off-peak"}`
-  const nowLine = ` It is ${nowLabel} now, so a session starting now is ${nowKind}: ${dollars(afterSale(nowPrice.pricePerHour))} an hour.`
+  const nowLine = ` It is ${nowLabel} now, so a session starting now is ${nowKind}: ${dollars(nowPrice.pricePerHour)} an hour.`
+  const saleLine = live && bay
+    ? ` SALE running now: ${live.campaign.name}, ${describeBay(bay)}${who ? ` (${who})` : ""}, ends ${endsWord(live.campaign.ends_at)}. For an exact sale price, call this tool with the day and time.`
+    : ""
 
   const season = getSeasonType(now)
-  const r = (d: string, t: string) => dollars(afterSale(rules[`${season}|${d}|${t}`] ?? 0))
-  return `Current ${season === "on" ? "winter" : "summer"} rates: weekdays ${r("weekday", "non_premium")} an hour off-peak and ${r("weekday", "premium")} prime time; ` +
-    `weekends ${r("weekend", "non_premium")} off-peak and ${r("weekend", "premium")} prime time. ${window}${nowLine}${saleNote}${tail}`
+  const r = (d: string, t: string) => dollars(rules[`${season}|${d}|${t}`] ?? 0)
+  return `Current ${season === "on" ? "winter" : "summer"} regular rates: weekdays ${r("weekday", "non_premium")} an hour off-peak and ${r("weekday", "premium")} prime time; ` +
+    `weekends ${r("weekend", "non_premium")} off-peak and ${r("weekend", "premium")} prime time. ${window}${nowLine}${saleLine}${tail}`
 }
 
 async function handleCheckAvailability(args: Record<string, string>, callerPhone: string): Promise<string> {

@@ -4,6 +4,8 @@ import { logFailure } from "@/lib/observability/notify"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { checkoutRatelimit } from "@/lib/ratelimit"
 import { findPack, packPriceCents } from "@/lib/hour-packs/packs"
+import { getLiveSale, viewerIsAdmin } from "@/lib/campaigns/server"
+import { packBonusHours, packSalePriceCents } from "@/lib/campaigns/rules"
 import { parseDeliverOn } from "@/lib/gifts/deliver-date"
 
 function getStripe() {
@@ -67,7 +69,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const amountCents = packPriceCents(pack)
+    // Campaign sale (Admin > Campaigns): a sale price, or bonus hours that
+    // ride in the payment's metadata so the buyer gets what they were shown.
+    const live = await getLiveSale({ includePreview: await viewerIsAdmin() })
+    const packSale = live?.sale.hourPacks
+    const amountCents = packSalePriceCents(packSale, pack) ?? packPriceCents(pack)
+    const bonusHours = packBonusHours(packSale, pack.id)
     const paymentIntent = await getStripe().paymentIntents.create({
       amount: amountCents,
       currency: "usd",
@@ -82,11 +89,13 @@ export async function POST(request: NextRequest) {
         senderName,
         ...(giftBuyerEmail ? { buyerEmail: giftBuyerEmail } : {}),
         ...(deliverOn ? { deliverOn } : {}),
+        ...(live && (bonusHours > 0 || amountCents !== pack.priceCents) ? { campaignId: live.campaign.id } : {}),
+        ...(bonusHours > 0 ? { bonusHours: String(bonusHours) } : {}),
       },
       description: `Tee365 ${pack.hours}-hour pack${mode === "gift" ? ` for ${recipientName}` : ""}`,
     })
 
-    return NextResponse.json({ clientSecret: paymentIntent.client_secret, credited: Boolean(userId), amountCents })
+    return NextResponse.json({ clientSecret: paymentIntent.client_secret, credited: Boolean(userId), amountCents, bonusHours })
   } catch (err) {
     try {
       const sc = await createServiceClient()

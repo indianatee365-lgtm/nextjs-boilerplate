@@ -1,6 +1,8 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { redirect } from "next/navigation"
 import BookingFlow from "./BookingFlow"
+import { getLiveSale, audienceOk, viewerIsAdmin } from "@/lib/campaigns/server"
+import { describeAudience, describeBay, endsWord } from "@/lib/campaigns/rules"
 import UpcomingParties from "@/components/parties/UpcomingParties"
 import { hasUnusedFriendsDayCoupon, FRIENDS_DAY_COUPON_CODE } from "@/lib/bookings/launch-gate"
 import { isInFirstYear } from "@/lib/membership/first-year"
@@ -221,13 +223,36 @@ export default async function BookPage({
       ? askedDuration
       : null
 
+  // Live campaign sale on bay time (Admin > Campaigns). Display only here;
+  // lib/bookings/create.ts re-checks every rule when the booking is made.
+  const liveSale = await getLiveSale({ includePreview: await viewerIsAdmin() })
+  const saleBay = liveSale?.sale.bay?.on ? liveSale.sale.bay : null
+  const saleEligible = Boolean(liveSale && saleBay && (liveSale.sale.audience === "everyone"
+    || (user && await audienceOk(serviceClient, liveSale.sale, user.id, liveSale.campaign.starts_at))))
+  const saleProp = liveSale && saleBay
+    ? { name: liveSale.campaign.name, bay: saleBay, eligible: saleEligible, code: liveSale.sale.code ?? null }
+    : null
+  const saleBanner = liveSale && saleBay
+    ? {
+        name: liveSale.campaign.name,
+        text: describeBay(saleBay) + (describeAudience(liveSale.sale) ? ` (${describeAudience(liveSale.sale)})` : ""),
+        ends: endsWord(liveSale.campaign.ends_at),
+      }
+    : null
+
   return (
     <main className="mx-auto max-w-4xl px-4 py-10">
       <h1 className="text-2xl font-semibold text-white">Book a Bay</h1>
       <p className="mt-1 text-sm text-neutral-400">
         Pick a day and time. Payment required to confirm.
       </p>
+      {saleBanner && (
+        <p className="mt-3 rounded-xl border border-brand/40 bg-brand/10 px-4 py-2 text-sm text-white">
+          <strong>{saleBanner.name}:</strong> {saleBanner.text}. Ends {saleBanner.ends}.
+        </p>
+      )}
       <BookingFlow
+        sale={saleProp}
         bays={bays ?? []}
         advanceDays={advanceDays}
         membershipSlug={membershipSlug}

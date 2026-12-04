@@ -1,12 +1,13 @@
 import { createServiceClient } from "@/lib/supabase/server"
-import { getDiscount, effectivePercent } from "@/lib/admin/discounts"
+import { getLiveSale } from "@/lib/campaigns/server"
 
 export default async function Info() {
   const serviceClient = await createServiceClient()
   // Same row the gift card checkout charges off (see /admin/discounts).
   // This block used to hardcode "20% off through opening day", which kept
   // advertising a sale for 11 days after it ended.
-  const giftCardPercent = effectivePercent(await getDiscount(serviceClient, "gift_card"))
+  const liveGift = (await getLiveSale())?.sale.giftCards
+  const giftCardPercent = liveGift?.on && liveGift.mode === "percent" ? Number(liveGift.percent) || 0 : 0
   const { data: plans } = await serviceClient
     .from("membership_plans")
     .select("slug, price_monthly, discount_percent, advance_booking_days, max_active_reservations")

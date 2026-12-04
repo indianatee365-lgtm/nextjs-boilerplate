@@ -1,5 +1,6 @@
 import Link from "next/link"
-import { HOUR_PACKS, HOUR_PACK_VALID_MONTHS, maxSavings, packPriceCents, packSaleLive } from "@/lib/hour-packs/packs"
+import { HOUR_PACKS, HOUR_PACK_VALID_MONTHS, offerPriceCents, offerSavings } from "@/lib/hour-packs/packs"
+import { currentPackOffers } from "@/lib/campaigns/packs"
 import { getWinterRates } from "@/lib/hour-packs/rates"
 
 const money = (cents: number) => `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`
@@ -9,9 +10,9 @@ const money = (cents: number) => `$${(cents / 100).toFixed(cents % 100 === 0 ? 0
 // regular rates and "save up to" come live from pricing_rules (rates.ts), so a
 // price change in /admin/pricing shows up here within the page's revalidate.
 export default async function HourPacksBand() {
-  const saleLive = packSaleLive()
+  const offers = await currentPackOffers()
   const rates = await getWinterRates()
-  const lowestHourly = Math.min(...HOUR_PACKS.map((p) => packPriceCents(p, saleLive) / p.hours))
+  const lowestHourly = Math.min(...HOUR_PACKS.map((p) => offerPriceCents(p, offers) / (p.hours + (offers.bonus[p.id] ?? 0))))
 
   return (
     <section className="rounded-2xl border border-brand/40 bg-brand/10 p-6 md:p-10">
@@ -24,8 +25,8 @@ export default async function HourPacksBand() {
 
       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
         {[...HOUR_PACKS].reverse().map((p) => {
-          const price = packPriceCents(p, saleLive)
-          const savings = maxSavings(p, saleLive, rates.high)
+          const price = offerPriceCents(p, offers)
+          const savings = offerSavings(p, offers, rates.high)
           return (
             <Link key={p.id} href="/hour-packs" className="rounded-xl border border-white/10 bg-black/30 p-5 transition hover:border-brand">
               {savings > 0 && (

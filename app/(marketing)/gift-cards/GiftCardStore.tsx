@@ -6,7 +6,21 @@ import { useRouter } from "next/navigation"
 import { loadStripe } from "@stripe/stripe-js"
 import { Elements, PaymentElement, useStripe, useElements } from "@stripe/react-stripe-js"
 import { ArrowLeft } from "lucide-react"
-import { bonusFor, BONUS_RULES_TEXT } from "@/lib/promos/holiday-bonus-rules"
+import { DAY_NAMES } from "@/lib/campaigns/rules"
+
+/** A live gift card bonus offer from a campaign sale (Admin > Campaigns), passed in by the page. */
+export interface GiftBonusOffer { per: number; amount: number; rules: string; name: string }
+function bonusFor(offer: GiftBonusOffer | null, dollars: number): number {
+  return offer && offer.per > 0 ? Math.floor(dollars / offer.per) * offer.amount : 0
+}
+function cardRulesText(r: { validFrom?: string | null; daysAllowed?: number[] | null; expiresAt?: string | null }): string {
+  const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Indiana/Indianapolis" })
+  const parts: string[] = []
+  if (r.validFrom) parts.push(`Good for sessions from ${fmtDay(r.validFrom)}`)
+  if (r.expiresAt) parts.push(`through ${fmtDay(new Date(new Date(r.expiresAt).getTime() - 60000).toISOString())}`)
+  if (r.daysAllowed?.length) parts.push(`${r.daysAllowed.map((d) => DAY_NAMES[d]).join(", ")} only`)
+  return parts.join(", ") + "."
+}
 import { DeliverWhen, type DeliverMode } from "@/app/components/gifts/DeliverWhen"
 import { deliverDateLabel, GIFT_DELIVER_TIME_LABEL } from "@/lib/gifts/deliver-date"
 
@@ -27,7 +41,7 @@ interface GiftCardDetails {
   bonusLive: boolean
 }
 
-function PaymentStep({ details, onBack, discountPercent, bonusLive }: { details: GiftCardDetails; onBack: () => void; discountPercent: number; bonusLive: boolean }) {
+function PaymentStep({ details, onBack, discountPercent, bonusLive, offer }: { details: GiftCardDetails; onBack: () => void; discountPercent: number; bonusLive: boolean; offer: GiftBonusOffer | null }) {
   const stripe = useStripe()
   const elements = useElements()
   const router = useRouter()
@@ -78,10 +92,10 @@ function PaymentStep({ details, onBack, discountPercent, bonusLive }: { details:
             <span className="font-semibold" style={{ color: "var(--brand)" }}>{fmt(youPay)}</span>
           </div>
         )}
-        {bonusLive && bonusFor(amount) > 0 && (
+        {bonusLive && bonusFor(offer, amount) > 0 && (
           <div className="flex justify-between gap-4">
-            <span className="text-neutral-400">Black Friday bonus card {details.bonusTo === "me" ? "(yours to keep)" : "(added to the gift)"}</span>
-            <span className="text-right font-semibold" style={{ color: "var(--brand)" }}>+{fmt(bonusFor(amount))}<span className="block text-xs font-normal text-neutral-400">{BONUS_RULES_TEXT}</span></span>
+            <span className="text-neutral-400">{offer?.name} bonus card {details.bonusTo === "me" ? "(yours to keep)" : "(added to the gift)"}</span>
+            <span className="text-right font-semibold" style={{ color: "var(--brand)" }}>+{fmt(bonusFor(offer, amount))}<span className="block text-xs font-normal text-neutral-400">{offer?.rules}</span></span>
           </div>
         )}
         <div className="flex justify-between"><span className="text-neutral-400">To</span><span className="text-white">{details.recipientName}</span></div>
@@ -106,7 +120,7 @@ function PaymentStep({ details, onBack, discountPercent, bonusLive }: { details:
   )
 }
 
-export function PurchaseForm({ discountPercent = 0, bonusLive = false }: { discountPercent?: number; bonusLive?: boolean }) {
+export function PurchaseForm({ discountPercent = 0, offer = null }: { discountPercent?: number; offer?: GiftBonusOffer | null }) {
   const [step, setStep] = useState<"form" | "payment">("form")
   const [clientSecret, setClientSecret] = useState<string | null>(null)
   const [details, setDetails] = useState<GiftCardDetails | null>(null)
@@ -130,7 +144,7 @@ export function PurchaseForm({ discountPercent = 0, bonusLive = false }: { disco
     && senderEmail.trim().length > 0
     && (deliverMode === "now" || deliverOn !== "")
   const deliverOnValue = deliverMode === "date" ? deliverOn : null
-  const bonusAmount = bonusLive && effectiveAmount > 0 ? bonusFor(effectiveAmount) : 0
+  const bonusAmount = effectiveAmount > 0 ? bonusFor(offer, effectiveAmount) : 0
 
   async function handleContinue(e: React.FormEvent) {
     e.preventDefault()
@@ -161,7 +175,7 @@ export function PurchaseForm({ discountPercent = 0, bonusLive = false }: { disco
   if (step === "payment" && clientSecret && details) {
     return (
       <Elements stripe={stripePromise} options={{ clientSecret, appearance: { theme: "night" } }}>
-        <PaymentStep details={details} onBack={() => setStep("form")} discountPercent={discountPercent} bonusLive={details.bonusLive} />
+        <PaymentStep details={details} onBack={() => setStep("form")} discountPercent={discountPercent} bonusLive={details.bonusLive} offer={offer} />
       </Elements>
     )
   }
@@ -243,8 +257,8 @@ export function PurchaseForm({ discountPercent = 0, bonusLive = false }: { disco
       </div>
       {bonusAmount > 0 && (
         <div className="rounded-xl border border-brand/40 bg-brand/10 p-4">
-          <p className="text-sm font-semibold text-white">Black Friday bonus: a ${bonusAmount} bonus card</p>
-          <p className="mt-0.5 text-xs text-neutral-400">{BONUS_RULES_TEXT}</p>
+          <p className="text-sm font-semibold text-white">{offer?.name} bonus: a ${bonusAmount} bonus card</p>
+          <p className="mt-0.5 text-xs text-neutral-400">{offer?.rules}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {([["me", "Keep it for me"], ["gift", "Add it to the gift"]] as const).map(([v, label]) => (
               <button key={v} type="button" onClick={() => setBonusTo(v)}
@@ -303,7 +317,7 @@ export function BalanceChecker() {
                 {result.balance < result.originalAmount && ` - $${(result.originalAmount - result.balance).toFixed(2)} used`}
               </p>
               {(result.validFrom || (result.daysAllowed && result.daysAllowed.length > 0)) && (
-                <p className="mt-1 text-xs text-neutral-300">{BONUS_RULES_TEXT}</p>
+                <p className="mt-1 text-xs text-neutral-300">{cardRulesText(result)}</p>
               )}
             </>
           ) : (

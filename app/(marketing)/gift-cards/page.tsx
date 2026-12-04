@@ -1,8 +1,13 @@
 import type { Metadata } from "next"
 import { PurchaseForm, BalanceChecker } from "./GiftCardStore"
-import { createServiceClient } from "@/lib/supabase/server"
-import { getDiscount, effectivePercent } from "@/lib/admin/discounts"
-import { isBonusLive, BONUS_PER_HUNDRED, BONUS_RULES_TEXT } from "@/lib/promos/holiday-bonus-rules"
+import { getLiveSale, viewerIsAdmin } from "@/lib/campaigns/server"
+import { endsWord } from "@/lib/campaigns/rules"
+import { bonusRulesText } from "@/lib/campaigns/gift-bonus"
+import { HOUR_PACKS } from "@/lib/hour-packs/packs"
+import { packSalePriceCents, packBonusHours } from "@/lib/campaigns/rules"
+
+// Sale state can flip at any minute (lib/campaigns), so render per request.
+export const dynamic = "force-dynamic"
 import Link from "next/link"
 
 export const metadata: Metadata = {
@@ -33,9 +38,24 @@ export default async function GiftCardsPage() {
   // page can never advertise a sale that checkout isn't giving. The previous
   // hardcoded "20% off through opening day" copy outlived the discount by
   // 11 days.
-  const serviceClient = await createServiceClient()
-  const discountPercent = effectivePercent(await getDiscount(serviceClient, "gift_card"))
-  const bonusLive = isBonusLive()
+  const live = await getLiveSale({ includePreview: await viewerIsAdmin() })
+  const g = live?.sale.giftCards?.on ? live.sale.giftCards : null
+  const discountPercent = g?.mode === "percent" ? Number(g.percent) || 0 : 0
+  const offer = live && g?.mode === "bonus" && Number(g.bonusPer) > 0 && Number(g.bonusAmount) > 0
+    ? {
+        per: Number(g.bonusPer), amount: Number(g.bonusAmount), name: live.campaign.name,
+        rules: bonusRulesText({ bonusFrom: g.bonusValidFrom ?? undefined, bonusTo_date: g.bonusValidTo ?? undefined, bonusDays: g.bonusDays?.length && g.bonusDays.length < 7 ? g.bonusDays.join(",") : undefined }),
+      }
+    : null
+  const ends = live ? endsWord(live.campaign.ends_at) : ""
+  const packSale = live?.sale.hourPacks?.on ? live.sale.hourPacks : null
+  const packLine = packSale
+    ? HOUR_PACKS.map((p) => {
+        const s = packSalePriceCents(packSale, p)
+        const b = packBonusHours(packSale, p.id)
+        return s ? `${p.hours} hours for $${s / 100} (normally $${p.priceCents / 100})` : b ? `${p.hours} hours + ${b} free` : null
+      }).filter(Boolean).join(", ")
+    : ""
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-16">
@@ -53,26 +73,24 @@ export default async function GiftCardsPage() {
             {discountPercent}% off gift cards right now
           </p>
         )}
-        {bonusLive && (
+        {offer && (
           <div className="mt-5 rounded-xl border border-brand/40 bg-brand/10 px-4 py-3 text-sm">
-            <p className="font-bold text-white">Black Friday sale: get a ${BONUS_PER_HUNDRED} bonus card for every $100</p>
-            <p className="mt-1 text-neutral-300">Buy a $100 gift card and get a $20 bonus card. Keep it for yourself or add it to the gift. {BONUS_RULES_TEXT} Ends Cyber Monday, Nov 30.</p>
-            <p className="mt-2 text-neutral-300">Also on sale: <Link href="/hour-packs" className="font-semibold text-brand hover:underline">hour packs from $28 an hour</Link>.</p>
+            <p className="font-bold text-white">{offer.name}: get a ${offer.amount} bonus card for every ${offer.per}</p>
+            <p className="mt-1 text-neutral-300">Keep it for yourself or add it to the gift. {offer.rules} Ends {ends}.</p>
+            {packLine && <p className="mt-2 text-neutral-300">Also on sale: <Link href="/hour-packs" className="font-semibold text-brand hover:underline">hour packs</Link>, {packLine}.</p>}
           </div>
         )}
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-white/5 p-6 md:p-8 mb-10">
         <h2 className="text-lg font-semibold text-white mb-6">Purchase a gift card</h2>
-        <PurchaseForm discountPercent={discountPercent} bonusLive={bonusLive} />
+        <PurchaseForm discountPercent={discountPercent} offer={offer} />
       </div>
 
       <Link href="/hour-packs" className="mb-10 block rounded-2xl border border-white/10 bg-white/5 p-6 md:p-8 transition hover:border-white/30">
         <p className="text-sm font-semibold tracking-widest uppercase text-brand mb-1">New: Hour packs</p>
-        <p className="text-lg font-semibold text-white">{bonusLive ? "Black Friday: golf for as little as $28 an hour. Save up to $220." : "Golf for as little as $32.50 an hour. Save up to $175."}</p>
-        <p className="mt-1 text-sm text-neutral-300">{bonusLive
-          ? "5 hours for $150 or 10 hours for $280 through Cyber Monday (then $175 and $325). Regular winter rates are $35 to $50 an hour."
-          : "5 hours for $175 or 10 hours for $325, against regular winter rates of $35 to $50 an hour."}</p>
+        <p className="text-lg font-semibold text-white">{packLine ? `On sale through ${ends}: ${packLine}.` : `${HOUR_PACKS.map((p) => `${p.hours} hours for $${p.priceCents / 100}`).join(" or ")}.`}</p>
+        <p className="mt-1 text-sm text-neutral-300">Prepaid golf at a lower hourly rate than booking by the hour.</p>
         <p className="mt-1 text-sm text-neutral-400">Good any day, any time, for 6 months. For you or as a gift.</p>
       </Link>
 

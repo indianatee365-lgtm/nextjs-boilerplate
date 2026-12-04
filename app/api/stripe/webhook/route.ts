@@ -23,6 +23,7 @@ import { applyExtension, describeCovered } from "@/lib/bookings/apply-extension"
 import { recordStripeEventPayment } from "@/lib/events"
 import { recordTicketPayment } from "@/lib/tickets"
 import { issueHolidayBonusCard } from "@/lib/promos/holiday-bonus"
+import { issueCampaignBonusCard } from "@/lib/campaigns/gift-bonus"
 import { fulfillHourPack } from "@/lib/hour-packs/fulfill"
 
 function generateGiftCardCode(): string {
@@ -238,6 +239,9 @@ export async function POST(request: NextRequest) {
       // above already existed, and is itself keyed on the payment.
       await issueHolidayBonusCard(supabase, { id: _pi.id, created: _pi.created },
         { amount, recipientName, recipientEmail, senderName, senderEmail, bonusTo, deliverOn })
+      // Campaign sale bonus card (lib/campaigns/gift-bonus.ts), terms from the payment's metadata.
+      await issueCampaignBonusCard(supabase, { id: _pi.id, metadata: _pi.metadata as Record<string, string> },
+        { recipientName, recipientEmail, senderName, senderEmail, bonusTo, deliverOn })
       return NextResponse.json({ received: true })
     }
 
@@ -248,6 +252,7 @@ export async function POST(request: NextRequest) {
         packId: m.packId, mode: m.mode === "gift" ? "gift" : "self", userId: m.userId || undefined,
         recipientName: m.recipientName, recipientEmail: m.recipientEmail, senderName: m.senderName,
         buyerEmail: m.buyerEmail || undefined, deliverOn: m.deliverOn || undefined,
+        bonusHours: Number(m.bonusHours) || 0, campaignId: m.campaignId || undefined,
       })
       return NextResponse.json({ received: true })
     }

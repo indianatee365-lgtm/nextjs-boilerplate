@@ -129,6 +129,7 @@ export function calculateBookingPrice({
   durationMinutes,
   membershipDiscountPercent = 0,
   promoDiscountPercent = 0,
+  promoDiscountFixed = 0,
   veteranDiscountPercent = 0,
   couponDiscountType,
   couponDiscountValue = 0,
@@ -141,6 +142,8 @@ export function calculateBookingPrice({
   durationMinutes: number
   membershipDiscountPercent?: number
   promoDiscountPercent?: number
+  /** Campaign sale dollars off (lib/campaigns), after the percent part, capped at what is paid. */
+  promoDiscountFixed?: number
   veteranDiscountPercent?: number
   couponDiscountType?: "percent" | "fixed"
   couponDiscountValue?: number
@@ -175,8 +178,9 @@ export function calculateBookingPrice({
   // added together: a 20% sale plus a 20% member rate is 36% off, not 40%.
   // Jerrod's call 2026-09-11, matching how membership and coupons already
   // compound in this same chain.
+  const promoPercentPart = (afterCredits * promoDiscountPercent) / 100
   const promoDiscount = parseFloat(
-    ((afterCredits * promoDiscountPercent) / 100).toFixed(2)
+    (promoPercentPart + Math.min(Math.max(0, promoDiscountFixed), afterCredits - promoPercentPart)).toFixed(2)
   )
   const afterPromo = afterCredits - promoDiscount
 

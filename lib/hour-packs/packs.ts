@@ -44,6 +44,31 @@ export function maxSavings(
   return Math.max(0, Math.round(pack.hours * rateHigh - packPriceCents(pack, saleLive) / 100))
 }
 
+/**
+ * What packs cost right now, from a live campaign sale (lib/campaigns/packs.ts).
+ * Built on the server and passed to pages; safe in the browser.
+ */
+export interface PackOffers {
+  /** Sale name, or null when no pack sale is live. */
+  name: string | null
+  /** Last day of the sale, in words. */
+  ends: string
+  /** Sale price per pack id, only for packs whose price is reduced. */
+  prices: Record<string, number>
+  /** Extra hours per pack id. */
+  bonus: Record<string, number>
+}
+export const NO_PACK_OFFERS: PackOffers = { name: null, ends: "", prices: {}, bonus: {} }
+
+export function offerPriceCents(pack: { id: string; priceCents: number }, o: PackOffers): number {
+  return o.prices[pack.id] ?? pack.priceCents
+}
+
+/** Most a pack saves against the top winter rate, counting any bonus hours. */
+export function offerSavings(pack: { id: string; hours: number; priceCents: number }, o: PackOffers, rateHigh: number): number {
+  return Math.max(0, Math.round((pack.hours + (o.bonus[pack.id] ?? 0)) * rateHigh - offerPriceCents(pack, o) / 100))
+}
+
 export function findPack(id: string) {
   return HOUR_PACKS.find((p) => p.id === id) ?? null
 }

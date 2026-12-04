@@ -5,6 +5,7 @@ import FeatureBand from "@/app/components/sections/FeatureBand"
 import Info from "@/app/components/sections/Info"
 import LeagueBand from "@/app/components/sections/LeagueBand"
 import BlackFridayBand from "@/app/components/sections/BlackFridayBand"
+import SaleBand from "@/app/components/sections/SaleBand"
 import HourPacksBand from "@/app/components/sections/HourPacksBand"
 import LocalSEO from "@/app/components/sections/LocalSEO"
 import Reviews from "@/app/components/sections/Reviews"
@@ -32,6 +33,8 @@ export default function HomePage() {
       <PageContainer>
         <div className="space-y-16">
           {/* During the Black Friday window its own band already sells the packs. */}
+          {/* A live campaign sale (Admin > Campaigns) leads; it disappears on its end date. */}
+          <SaleBand />
           {isBonusLive() ? <BlackFridayBand /> : <HourPacksBand />}
           <LeagueBand />
           <HowItWorks />

@@ -1,3 +1,4 @@
+import { runCampaignHousekeeping } from "@/lib/campaigns/wrapup"
 import { NextRequest, NextResponse } from "next/server"
 import { createServiceClient } from "@/lib/supabase/server"
 import { addDaysToDateKey, easternDateKey } from "@/lib/time/eastern"
@@ -22,6 +23,14 @@ export async function GET(request: NextRequest) {
   const today = easternDateKey(new Date())
   const { data } = await db.from("events").select("*").in("status", ["awaiting_payment", "deposit_paid"]).gt("starts_at", new Date().toISOString())
   const done: string[] = []
+  // Campaigns (Admin > Campaigns): wrap-up report once a sale ends, and a
+  // heads-up the day before a live sale ends.
+  try {
+    const h = await runCampaignHousekeeping(db)
+    if (h.wrapped || h.headsUp) done.push(`campaigns wrapped=${h.wrapped} endsoon=${h.headsUp}`)
+  } catch (e) {
+    done.push(`campaigns error ${String(e).slice(0, 120)}`)
+  }
   for (const e of (data ?? []) as (EventRow & { customer_reminded_at: string | null; owner_alerted_at: string | null })[]) {
     const due = e.status === "awaiting_payment" ? (e.deposit_amount ? e.pay_by : e.pay_by) : e.balance_due
     const what = e.status === "awaiting_payment" ? (e.deposit_amount ? "deposit" : "payment") : "balance"

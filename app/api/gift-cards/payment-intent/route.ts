@@ -4,7 +4,9 @@ import Stripe from "stripe"
 import { logFailure } from "@/lib/observability/notify"
 import { createServiceClient } from "@/lib/supabase/server"
 import { checkoutRatelimit } from "@/lib/ratelimit"
-import { getDiscount, effectivePercent } from "@/lib/admin/discounts"
+import { getLiveSale, viewerIsAdmin } from "@/lib/campaigns/server"
+import { giftCardBonus, giftCardChargeCents } from "@/lib/campaigns/rules"
+import { bonusMetadata } from "@/lib/campaigns/gift-bonus"
 import { parseDeliverOn } from "@/lib/gifts/deliver-date"
 
 function getStripe() {
@@ -44,12 +46,12 @@ export async function POST(request: NextRequest) {
     // card's face value, only what we charge moves - a discounted $100 card
     // still loads $100 of balance. Was a hardcoded "before Sept 1 2026" date
     // check, which expired silently while the site kept advertising 20% off.
-    const serviceClient = await createServiceClient()
-    const giftCardDiscount = await getDiscount(serviceClient, "gift_card")
-    const percentOff = effectivePercent(giftCardDiscount)
-    const chargeAmount = percentOff > 0
-      ? Math.round(amountCents * (1 - percentOff / 100))
-      : amountCents
+    // Campaign sale (Admin > Campaigns, lib/campaigns): percent off the
+    // charge, or a bonus card whose rules ride in the payment's metadata.
+    const live = await getLiveSale({ includePreview: await viewerIsAdmin() })
+    const giftSale = live?.sale.giftCards
+    const chargeAmount = giftCardChargeCents(giftSale, amountCents)
+    const campaignBonus = live && giftSale ? giftCardBonus(giftSale, amountCents / 100) : 0
 
     const paymentIntent = await getStripe().paymentIntents.create({
       amount: chargeAmount,
@@ -64,12 +66,18 @@ export async function POST(request: NextRequest) {
         bonusTo: bonusTo === "gift" ? "gift" : "me",
         amountCents: String(amountCents),
         ...(deliverOnKey ? { deliverOn: deliverOnKey } : {}),
+        ...(live && giftSale && campaignBonus > 0 ? bonusMetadata(live.campaign.id, live.campaign.name, giftSale, campaignBonus) : {}),
       },
       receipt_email: buyerEmail,
       description: `Tee365 Gift Card $${(amountCents / 100).toFixed(2)} for ${recipientName}`,
     })
 
-    return NextResponse.json({ clientSecret: paymentIntent.client_secret, bonusLive: isBonusLive(new Date(paymentIntent.created * 1000)) })
+    return NextResponse.json({
+      clientSecret: paymentIntent.client_secret,
+      bonusLive: isBonusLive(new Date(paymentIntent.created * 1000)) || campaignBonus > 0,
+      bonusAmount: campaignBonus,
+      chargeCents: chargeAmount,
+    })
   } catch (err) {
     try {
       const sc = await createServiceClient()

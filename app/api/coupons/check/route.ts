@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
+import { getLiveSale, viewerIsAdmin } from "@/lib/campaigns/server"
 
 // Lets the booking page show a coupon's discount before the slot is reserved.
 // Display only: the same checks run again in lib/bookings/create.ts when the
@@ -11,6 +12,12 @@ export async function GET(request: NextRequest) {
 
   const code = (request.nextUrl.searchParams.get("code") ?? "").trim().toUpperCase()
   if (!code) return NextResponse.json({ valid: false, error: "Enter a code" }, { status: 400 })
+
+  // A live campaign sale's code (Admin > Campaigns) goes in the same box.
+  const live = await getLiveSale({ includePreview: await viewerIsAdmin() })
+  if (live?.sale.code && live.sale.bay?.on && code === live.sale.code.trim().toUpperCase()) {
+    return NextResponse.json({ valid: true, saleCode: true, saleName: live.campaign.name })
+  }
 
   const serviceClient = await createServiceClient()
   const { data: coupon } = await serviceClient

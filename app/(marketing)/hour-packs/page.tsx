@@ -2,7 +2,8 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { HourPackStore } from "./HourPackStore"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
-import { HOUR_PACKS, HOUR_PACK_VALID_MONTHS, maxSavings, packPriceCents, packSaleLive } from "@/lib/hour-packs/packs"
+import { HOUR_PACKS, HOUR_PACK_VALID_MONTHS, offerPriceCents, offerSavings } from "@/lib/hour-packs/packs"
+import { currentPackOffers } from "@/lib/campaigns/packs"
 import { getWinterRates } from "@/lib/hour-packs/rates"
 
 const TITLE = "Golf Simulator Hour Packs | Tee365 Indoor Golf Mishawaka"
@@ -32,17 +33,18 @@ export default async function HourPacksPage() {
     signedInName = [p?.first_name, p?.last_name].filter(Boolean).join(" ") || null
   }
 
-  const saleLive = packSaleLive()
+  const offers = await currentPackOffers({ checkAdmin: true })
+  const saleLive = Boolean(offers.name)
   const rates = await getWinterRates()
-  const lowestHourly = Math.min(...HOUR_PACKS.map((p) => packPriceCents(p, saleLive) / p.hours))
-  const bestSavings = Math.max(...HOUR_PACKS.map((p) => maxSavings(p, saleLive, rates.high)))
+  const lowestHourly = Math.min(...HOUR_PACKS.map((p) => offerPriceCents(p, offers) / (p.hours + (offers.bonus[p.id] ?? 0))))
+  const bestSavings = Math.max(...HOUR_PACKS.map((p) => offerSavings(p, offers, rates.high)))
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-16">
       <div className="text-center mb-10">
         {saleLive ? (
           <p className="mb-3 inline-flex items-center rounded-full px-4 py-1.5 text-xs font-extrabold uppercase tracking-[0.2em] text-black" style={{ backgroundColor: "var(--brand)" }}>
-            Black Friday Sale, ends Cyber Monday
+            {offers.name}, ends {offers.ends}
           </p>
         ) : (
           <p className="text-sm font-semibold tracking-widest uppercase text-brand mb-2">Hour Packs</p>
@@ -54,8 +56,8 @@ export default async function HourPacksPage() {
         </p>
         {saleLive && (
           <p className="text-white text-sm font-semibold max-w-md mx-auto mt-3">
-            Black Friday prices through Monday, Nov 30: {HOUR_PACKS.map((p) => `${p.hours} hours for ${money(p.salePriceCents)}`).join(", ")}.
-            After that, {HOUR_PACKS.map((p) => money(p.priceCents)).join(" and ")}.
+            {offers.name} through {offers.ends}: {HOUR_PACKS.map((p) => `${p.hours}${offers.bonus[p.id] ? ` + ${offers.bonus[p.id]} free` : ""} hours for ${money(offerPriceCents(p, offers))}`).join(", ")}.
+            After that, {HOUR_PACKS.map((p) => `${p.hours} hours for ${money(p.priceCents)}`).join(" and ")}.
           </p>
         )}
         <p className="text-neutral-400 text-sm max-w-md mx-auto mt-2">
@@ -65,7 +67,7 @@ export default async function HourPacksPage() {
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-white/5 p-6 md:p-8 mb-8">
-        <HourPackStore signedInName={signedInName} signedInEmail={user?.email ?? null} saleLive={saleLive} rates={rates} />
+        <HourPackStore signedInName={signedInName} signedInEmail={user?.email ?? null} offers={offers} rates={rates} />
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-white/5 p-6 md:p-8 text-sm text-neutral-400 space-y-2">

@@ -64,6 +64,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </Link>
             <span className="text-neutral-700 hidden sm:inline">&middot;</span>
             <Link
+              href="/admin/campaigns"
+              className="flex items-center gap-1.5 text-sm text-neutral-400 hover:text-white transition-colors"
+            >
+              <DollarSign size={13} />
+              Sales
+            </Link>
+            <span className="text-neutral-700 hidden sm:inline">&middot;</span>
+            <Link
               href="/admin/settings"
               className="flex items-center gap-1.5 text-sm text-neutral-400 hover:text-white transition-colors"
             >

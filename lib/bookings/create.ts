@@ -1,4 +1,4 @@
-import { getDiscount, effectivePercent } from "@/lib/admin/discounts"
+import { bayPromoFor, getLiveSale } from "@/lib/campaigns/server"
 import { messReminderFor } from "@/lib/bookings/mess-reminder"
 import { holdsBayFilter, pendingHoldCutoff } from "@/lib/bookings/pending-hold"
 import { calculateBookingPrice, getPricingContext } from "@/lib/pricing/engine"
@@ -392,7 +392,19 @@ export async function createBooking(input: CreateBookingInput): Promise<CreateBo
   let couponDiscountType: "percent" | "fixed" | undefined
   let couponDiscountValue = 0
 
-  if (couponCode) {
+  const salePromo = await bayPromoFor(serviceClient, {
+    userId, startsAt: startDate, durationMinutes, pricePerHour, code: couponCode ?? null, includePreview: isAdmin,
+  })
+  const liveSaleCode = (await getLiveSale({ includePreview: isAdmin }))?.sale.code?.trim().toUpperCase() ?? null
+  const couponIsSaleCode = Boolean(couponCode && liveSaleCode && couponCode.trim().toUpperCase() === liveSaleCode)
+  if (couponIsSaleCode && !salePromo.promo) {
+    const why = salePromo.miss === "limit" ? "This sale has reached its limit."
+      : salePromo.miss === "not_eligible" ? "This sale code isn't available on your account."
+      : "This sale code doesn't cover that time."
+    return { ok: false, status: 400, error: why }
+  }
+
+  if (couponCode && !couponIsSaleCode) {
     const { data: coupon } = await serviceClient
       .from("coupons")
       .select("id, discount_type, discount_value, max_uses, uses_count, expires_at, max_uses_per_user")
@@ -534,8 +546,12 @@ export async function createBooking(input: CreateBookingInput): Promise<CreateBo
   // Site-wide sale, if one is running (see /admin/discounts). Read here rather
   // than passed in by the caller so every booking path gets the same price:
   // the web flow, the phone agent, and admin-created bookings all land here.
-  const bookingPromo = await getDiscount(serviceClient, "booking_hours")
-  const promoDiscountPercent = effectivePercent(bookingPromo)
+  // Campaign sale (lib/campaigns, Admin > Campaigns), if one is live and this
+  // booking qualifies. Worked out above, before coupons, so a sale code typed
+  // in the coupon box is recognised.
+  const promoDiscountPercent = salePromo.promo?.percent ?? 0
+  const promoDiscountFixed = salePromo.promo?.fixed ?? 0
+  const campaignId = salePromo.promo?.campaignId ?? null
 
   // Calculate price
   const pricing = calculateBookingPrice({
@@ -544,6 +560,7 @@ export async function createBooking(input: CreateBookingInput): Promise<CreateBo
     membershipDiscountPercent,
     veteranDiscountPercent,
     promoDiscountPercent,
+    promoDiscountFixed,
     couponDiscountType,
     couponDiscountValue,
     giftCardBalance,
@@ -565,6 +582,8 @@ export async function createBooking(input: CreateBookingInput): Promise<CreateBo
         membershipDiscountPercent,
         veteranDiscountPercent,
         promoDiscountPercent,
+        // "$X off a booking" is once per booking, so the second bay doesn't get it again.
+        promoDiscountFixed: salePromo.promo?.mode === "per_booking" ? 0 : promoDiscountFixed,
         ...(couponDiscountType === "percent" ? { couponDiscountType, couponDiscountValue } : {}),
         context,
       })
@@ -595,6 +614,7 @@ export async function createBooking(input: CreateBookingInput): Promise<CreateBo
         grounds_crew_discount: pricing.groundsCrewDiscount,
         subtotal: pricing.subtotal,
         promo_discount: pricing.promoDiscount,
+        campaign_id: campaignId,
         membership_discount: pricing.membershipDiscount,
         veteran_discount: pricing.veteranDiscount,
         coupon_discount: pricing.couponDiscount,
@@ -807,6 +827,7 @@ export async function createBooking(input: CreateBookingInput): Promise<CreateBo
       grounds_crew_discount: pricing.groundsCrewDiscount,
       subtotal: pricing.subtotal,
       promo_discount: pricing.promoDiscount,
+      campaign_id: campaignId,
       membership_discount: pricing.membershipDiscount,
       veteran_discount: pricing.veteranDiscount,
       coupon_discount: pricing.couponDiscount,
@@ -848,6 +869,7 @@ export async function createBooking(input: CreateBookingInput): Promise<CreateBo
         price_per_hour: pricePerHour,
         subtotal: secondBayPricing.subtotal,
         promo_discount: secondBayPricing.promoDiscount,
+        campaign_id: campaignId,
         membership_discount: secondBayPricing.membershipDiscount,
         veteran_discount: secondBayPricing.veteranDiscount,
         coupon_discount: secondBayPricing.couponDiscount,
