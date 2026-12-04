@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
-import { cancelEvent, createEvent, durationOf, hostAmountFor, hostBlocks, money, recomputeEvent, recordManualPayment, sendPaymentLink, type EventRow, type NewEventInput } from "@/lib/events"
+import { cancelEvent, createEvent, durationOf, EVENT_BUFFER_MIN, hostAmountFor, hostBlocks, money, recomputeEvent, recordManualPayment, sendPaymentLink, type EventRow, type NewEventInput } from "@/lib/events"
 import { logEvent } from "@/lib/observability/notify"
 import { quoteFor } from "@/lib/events/quote"
 import { sendEventPrep } from "@/lib/events/prep"
@@ -124,7 +124,7 @@ export async function cancelEventAction(eventId: string, refundPaymentIds: strin
 }
 
 /** List-price base for a quote (lib/events/quote). */
-export async function quoteAction(dateKey: string, startMinutes: number, durationMinutes: number, bays: number) {
+export async function quoteAction(dateKey: string, startMinutes: number, durationMinutes: number, bays: number, includeBuffer = false) {
   const { db } = await admin()
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) throw new Error("Bad date")
   const dur = Math.max(30, Math.min(24 * 60, Math.round(Number(durationMinutes))))
@@ -132,7 +132,7 @@ export async function quoteAction(dateKey: string, startMinutes: number, duratio
   const { data } = await db.from("pricing_rules").select("season_type, day_type, time_type, price_per_hour")
   const rules: Record<string, number> = {}
   for (const r of (data ?? []) as { season_type: string; day_type: string; time_type: string; price_per_hour: number }[]) rules[`${r.season_type}|${r.day_type}|${r.time_type}`] = Number(r.price_per_hour)
-  return quoteFor(rules, dateKey, Math.round(Number(startMinutes)), dur, n)
+  return quoteFor(rules, dateKey, Math.round(Number(startMinutes)), dur, n, includeBuffer ? EVENT_BUFFER_MIN : 0)
 }
 
 export interface CustomerHit {

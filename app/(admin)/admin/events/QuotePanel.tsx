@@ -15,15 +15,18 @@ export default function QuotePanel({ date, startTime, hours, bayCount, onUse }: 
   const [fallbackBays, setFallbackBays] = useState(1)
   const bays = bayCount || fallbackBays
   const [quote, setQuote] = useState<Quote | null>(null)
+  // On by default: the 30 min before and after are held for the event and
+  // can't be sold, so the quote should normally cover them (Jerrod 2026-12-04).
+  const [withBuffer, setWithBuffer] = useState(true)
   const ready = /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(startTime) && Number(hours) > 0
 
   useEffect(() => {
     if (!ready) return
     let live = true
     const [h, m] = startTime.split(":").map(Number)
-    quoteAction(date, h * 60 + m, Math.round(Number(hours) * 60), bays).then((q) => { if (live) setQuote(q) }).catch(() => { if (live) setQuote(null) })
+    quoteAction(date, h * 60 + m, Math.round(Number(hours) * 60), bays, withBuffer).then((q) => { if (live) setQuote(q) }).catch(() => { if (live) setQuote(null) })
     return () => { live = false }
-  }, [ready, date, startTime, hours, bays])
+  }, [ready, date, startTime, hours, bays, withBuffer])
 
   return (
     <div className="rounded-xl border border-sky-400/30 bg-sky-400/5 p-3 text-sm">
@@ -38,6 +41,10 @@ export default function QuotePanel({ date, startTime, hours, bayCount, onUse }: 
           </label>
         )}
       </div>
+      <label className="mt-2 flex items-center gap-2 text-xs text-neutral-300">
+        <input type="checkbox" checked={withBuffer} onChange={(e) => setWithBuffer(e.target.checked)} />
+        Charge setup and teardown time (30 min before and after, the bays are held and can&apos;t be sold)
+      </label>
       {!ready || !quote ? (
         <p className="mt-1 text-xs text-neutral-400">Pick a date, start time and hours above to see the base price.</p>
       ) : (
@@ -55,7 +62,7 @@ export default function QuotePanel({ date, startTime, hours, bayCount, onUse }: 
             </tbody>
           </table>
           <div className="mt-2 flex items-center justify-between border-t border-white/10 pt-2">
-            <p className="text-white">Base: <span className="text-lg font-semibold">{money(quote.total)}</span> <span className="text-xs text-neutral-400">({money(quote.perBay)} per bay, {quote.hours}h)</span></p>
+            <p className="text-white">Base: <span className="text-lg font-semibold">{money(quote.total)}</span> <span className="text-xs text-neutral-400">({money(quote.perBay)} per bay, {quote.hours}h{quote.bufferMinutes ? ` + ${quote.bufferMinutes} min setup and teardown` : ""})</span></p>
             <button type="button" className="btn-secondary px-3 py-1 text-xs" onClick={() => onUse(quote.total)}>Use as total</button>
           </div>
           <p className="mt-1 text-[11px] text-neutral-500">Each half hour at its own rate (premium starts 4pm). Before member or veteran discounts.</p>
