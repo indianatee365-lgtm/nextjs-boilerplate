@@ -383,9 +383,13 @@ export async function POST(request: NextRequest) {
         sinceLastShot != null && (sinceReady == null || sinceLastShot <= sinceReady)
 
       const goneQuietSeconds = (shotThisSession ? sinceLastShot : sinceReady) ?? 0
+      // Only text when the customer has had ZERO shots read this session.
+      // Once shots have read, a quiet stretch is almost always a break or
+      // wrap-up: 46 mid-session texts in the 30 days to 2026-12-04, about 7
+      // with real trouble, and in those the customer hit Restart, which
+      // already sends its own text. The mid-session case is still logged.
       const goneQuietMessage = shotThisSession
-        ? `${bay.name}: customer's had no new shots in ${Math.round(goneQuietSeconds / 60)} min. ` +
-          `They may be stuck right now - check in or call them.`
+        ? undefined
         : `${bay.name}: customer's been ready for ${Math.round(goneQuietSeconds / 60)} min with ZERO shots read yet. ` +
           `They may be stuck right now - check in or call them.`
       await logFailure(
