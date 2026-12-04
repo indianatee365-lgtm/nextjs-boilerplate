@@ -8,6 +8,7 @@ import { logEvent } from "@/lib/observability/notify"
 import { easternWallToUtc } from "@/lib/events"
 import { syncPhoneAgent } from "@/lib/campaigns/phone"
 import { sendGroupMessage } from "../sms/actions"
+import { guardIssues } from "@/lib/campaigns/guard"
 import type { BayMode, CampaignRow, SaleSettings } from "@/lib/campaigns/rules"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -161,7 +162,7 @@ export async function saveCampaign(formData: FormData): Promise<void> {
   } catch (e) {
     fail(id, e instanceof Error ? e.message : "Pick start and end dates")
   }
-  const settings = { ...(c.kind === "sale" ? parseSale(formData) : c.settings), previewOnly: formData.get("preview_only") === "on" }
+  const settings = { ...(c.kind === "sale" ? parseSale(formData) : c.settings), previewOnly: formData.get("preview_only") === "on", bigOk: formData.get("big_ok") === "on" }
   const update = {
     name: str(formData, "name") || c.name,
     starts_at: starts.toISOString(),
@@ -177,6 +178,8 @@ export async function saveCampaign(formData: FormData): Promise<void> {
     updated_at: new Date().toISOString(),
   }
   const issues = problems({ ...c, ...update }, c.kind === "sale" ? (settings as SaleSettings) : null)
+  // Typo guards: a draft can be saved with them, an armed sale can't, and arming checks them again.
+  if (c.armed) issues.push(...await guardIssues(db, c.kind === "sale" ? (settings as SaleSettings) : null))
   if (c.armed && issues.length) fail(id, "Not saved, it's on and this would break it: " + issues.join(" "))
   if (c.armed) {
     const clash = await overlap(db, c.id, c.kind, update.starts_at, update.ends_at)
@@ -212,6 +215,7 @@ export async function armCampaign(formData: FormData): Promise<void> {
   if (c.is_template) fail(id, "Templates can't be switched on. Use 'New from this template'.")
   const issues = problems(c, c.kind === "sale" ? (c.settings as SaleSettings) : null)
   if (new Date(c.ends_at) <= new Date()) issues.push("The end date has already passed.")
+  issues.push(...await guardIssues(db, c.kind === "sale" ? (c.settings as SaleSettings) : null))
   if (!c.banner_text && !c.band_title && c.kind === "notice") issues.push("A notice needs a banner line or a band headline.")
   if (issues.length) fail(id, "Not switched on: " + issues.join(" "))
   const clash = await overlap(db, c.id, c.kind, c.starts_at, c.ends_at)

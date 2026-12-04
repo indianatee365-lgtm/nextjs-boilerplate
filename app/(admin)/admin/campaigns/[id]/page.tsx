@@ -64,6 +64,7 @@ export default async function CampaignPage({ params, searchParams }: {
     `/admin/audience/new?${new URLSearchParams({ name, segment: "all", subject: e.subject, body: e.body }).toString()}`
   const editable = state !== "ended"
   const preview = Boolean((c.settings as { previewOnly?: boolean })?.previewOnly)
+  const bigOk = Boolean((c.settings as { bigOk?: boolean })?.bigOk)
   const b = s.bay
   const g = s.giftCards
   const h = s.hourPacks
@@ -119,6 +120,12 @@ export default async function CampaignPage({ params, searchParams }: {
               <input type="checkbox" name="preview_only" defaultChecked={preview} className="mt-1" />
               <span><strong>Preview only.</strong> While ticked, only admin accounts see it on the site and get the sale price. Customers and the phone agent see nothing. Untick and Save to make it public.</span>
             </label>
+            {c.kind === "sale" && (
+              <label className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-sm text-neutral-200">
+                <input type="checkbox" name="big_ok" defaultChecked={bigOk} className="mt-1" />
+                <span><strong>Yes, I mean it.</strong> Needed for anything over 40% off. Dollar, flat-rate, free-hour, bonus and pack deals can never go past half off.</span>
+              </label>
+            )}
           </section>
 
           {c.kind === "sale" && (
