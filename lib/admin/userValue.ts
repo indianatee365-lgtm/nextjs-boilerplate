@@ -20,6 +20,7 @@ export type UserValue = {
     memberships: ValueBuckets
     renewals: ValueBuckets
     giftCards: ValueBuckets
+    hourPacks: ValueBuckets
     total: ValueBuckets
   }
   givenAway: {
@@ -38,6 +39,11 @@ export type UserValue = {
   net: ValueBuckets
   /** Paid for with a gift card someone already bought. Not new money, so not in cashIn. */
   giftCardRedeemed: ValueBuckets
+  /** Bay time paid with hours from a bought hour pack (list-price value).
+   * Already counted as cash when the pack sold, so neither cash in nor given
+   * away. (2026-12-03: these used to land in "Free hours", so a pack buyer
+   * like Samuel Howard showed a negative net.) */
+  packHoursRedeemed: ValueBuckets
   refunded: ValueBuckets
   hasData: boolean
 }
@@ -45,6 +51,7 @@ export type UserValue = {
 const empty = (): ValueBuckets => ({ mtd: 0, ytd: 0, lifetime: 0 })
 
 type BookingRow = {
+  id: string
   status: string
   starts_at: string
   paid_at: string | null
@@ -78,6 +85,7 @@ export async function computeUserValue(
   userId: string,
   fullName: string,
   profileCustomerId: string | null,
+  email: string | null = null,
 ): Promise<UserValue> {
   const { monthStart, yearStart } = computePeriodBoundaries()
   const add = (b: ValueBuckets, amount: number, when: string | null) => {
@@ -88,10 +96,10 @@ export async function computeUserValue(
     if (t >= monthStart) b.mtd += amount
   }
 
-  const [{ data: bookingRows }, { data: membershipRows }, { data: giftRows }] = await Promise.all([
+  const [{ data: bookingRows }, { data: membershipRows }, { data: giftRows }, { data: packRows }, { data: useRows }] = await Promise.all([
     serviceClient
       .from("bookings")
-      .select("status, starts_at, paid_at, total, gift_card_applied, refund_amount, extension_revenue, last_extended_at, membership_discount, coupon_discount, promo_discount, veteran_discount, credit_discount, grounds_crew_discount")
+      .select("id, status, starts_at, paid_at, total, gift_card_applied, refund_amount, extension_revenue, last_extended_at, membership_discount, coupon_discount, promo_discount, veteran_discount, credit_discount, grounds_crew_discount")
       .eq("user_id", userId),
     serviceClient
       .from("memberships")
@@ -103,11 +111,39 @@ export async function computeUserValue(
       .from("gift_cards")
       .select("original_amount, created_at, stripe_payment_id")
       .eq("purchased_by", fullName),
+    // Hour packs this person bought (same source /admin/sales counts as
+    // "Hour packs sold"): signed-in purchases carry created_by, the rest the
+    // buyer's email. Gifts count for the buyer, not the recipient.
+    serviceClient
+      .from("hour_credits")
+      .select("amount_paid, created_at, created_by, buyer_email")
+      .not("stripe_payment_id", "is", null),
+    // Which credit each booking's hours came from, to split bought pack hours
+    // (already paid for) from free ones.
+    serviceClient
+      .from("hour_credit_uses")
+      .select("booking_id, hours_used, hour_credits(stripe_payment_id)")
+      .eq("user_id", userId),
   ])
 
   const bookings = (bookingRows ?? []) as BookingRow[]
   const memberships = (membershipRows ?? []) as MembershipRow[]
   const gifts = (giftRows ?? []) as Array<{ original_amount: number; created_at: string; stripe_payment_id: string | null }>
+  const lowerEmail = email?.trim().toLowerCase() || null
+  const packs = ((packRows ?? []) as Array<{ amount_paid: number | null; created_at: string; created_by: string | null; buyer_email: string | null }>)
+    .filter((p) => p.created_by === userId || (!!lowerEmail && p.buyer_email?.trim().toLowerCase() === lowerEmail))
+  // Share of each booking's credit hours that came from a bought pack.
+  const paidShare = new Map<string, number>()
+  {
+    const totals = new Map<string, { all: number; paid: number }>()
+    for (const u of (useRows ?? []) as Array<{ booking_id: string; hours_used: number; hour_credits: { stripe_payment_id: string | null } | null }>) {
+      const t = totals.get(u.booking_id) ?? { all: 0, paid: 0 }
+      t.all += Number(u.hours_used ?? 0)
+      if (u.hour_credits?.stripe_payment_id) t.paid += Number(u.hours_used ?? 0)
+      totals.set(u.booking_id, t)
+    }
+    for (const [id, t] of totals) if (t.all > 0) paidShare.set(id, t.paid / t.all)
+  }
 
   // Monthly fees come straight from Stripe's paid invoices, the only complete
   // record: the webhook's renewal log lost the subscription id when Stripe
@@ -145,12 +181,13 @@ export async function computeUserValue(
   }
 
   const v: UserValue = {
-    cashIn: { bookings: empty(), extensions: empty(), memberships: empty(), renewals: empty(), giftCards: empty(), total: empty() },
+    cashIn: { bookings: empty(), extensions: empty(), memberships: empty(), renewals: empty(), giftCards: empty(), hourPacks: empty(), total: empty() },
     givenAway: { membership: empty(), coupons: empty(), sales: empty(), veteran: empty(), freeHours: empty(), groundsCrew: empty(), freeMembership: empty(), total: empty() },
     net: empty(),
     giftCardRedeemed: empty(),
+    packHoursRedeemed: empty(),
     refunded: empty(),
-    hasData: bookings.length + memberships.length + gifts.length > 0,
+    hasData: bookings.length + memberships.length + gifts.length + packs.length > 0,
   }
 
   for (const b of bookings) {
@@ -168,7 +205,10 @@ export async function computeUserValue(
     add(v.givenAway.coupons, Number(b.coupon_discount ?? 0), when)
     add(v.givenAway.sales, Number(b.promo_discount ?? 0), when)
     add(v.givenAway.veteran, Number(b.veteran_discount ?? 0), when)
-    add(v.givenAway.freeHours, Number(b.credit_discount ?? 0), when)
+    const creditValue = Number(b.credit_discount ?? 0)
+    const fromPacks = creditValue * (paidShare.get(b.id) ?? 0)
+    add(v.givenAway.freeHours, creditValue - fromPacks, when)
+    add(v.packHoursRedeemed, fromPacks, when)
     add(v.givenAway.groundsCrew, Number(b.grounds_crew_discount ?? 0), when)
   }
 
@@ -191,13 +231,15 @@ export async function computeUserValue(
     if (g.stripe_payment_id) add(v.cashIn.giftCards, Number(g.original_amount), g.created_at)
   }
 
+  for (const p of packs) add(v.cashIn.hourPacks, Number(p.amount_paid ?? 0), p.created_at)
+
   const sum = (parts: ValueBuckets[]): ValueBuckets => ({
     mtd: parts.reduce((s, p) => s + p.mtd, 0),
     ytd: parts.reduce((s, p) => s + p.ytd, 0),
     lifetime: parts.reduce((s, p) => s + p.lifetime, 0),
   })
   const c = v.cashIn
-  c.total = sum([c.bookings, c.extensions, c.memberships, c.renewals, c.giftCards])
+  c.total = sum([c.bookings, c.extensions, c.memberships, c.renewals, c.giftCards, c.hourPacks])
   const g = v.givenAway
   g.total = sum([g.membership, g.coupons, g.sales, g.veteran, g.freeHours, g.groundsCrew, g.freeMembership])
   v.net = {

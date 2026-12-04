@@ -36,7 +36,7 @@ export default async function AdminUserDetailPage({
   if (!target) notFound()
   const t = target as { id: string; first_name: string; last_name: string; phone: string | null; role: string | null; sms_consent: boolean | null; stripe_customer_id: string | null; created_at: string; reinstate_blocked: boolean | null; reinstate_blocked_reason: string | null; banned: boolean | null; banned_at: string | null; banned_reason: string | null; veteran_verified_at: string | null; veteran_verification_source: string | null; deleted_at: string | null }
   const targetEmail = authUserRes?.user?.email ?? "N/A"
-  const value = await computeUserValue(serviceClient, id, `${t.first_name} ${t.last_name}`, t.stripe_customer_id)
+  const value = await computeUserValue(serviceClient, id, `${t.first_name} ${t.last_name}`, t.stripe_customer_id, authUserRes?.user?.email ?? null)
 
   const [{ data: memberships }, { data: bookings }, { data: giftCards }, { data: logs }] = await Promise.all([
     serviceClient.from("memberships").select("id, status, plan_type, started_at, current_period_end, cancelled_at, cancellation_requested_at, founder_number, stripe_customer_id, stripe_subscription_id, membership_plans(name, display_name)").eq("user_id", id).order("started_at", { ascending: false }),
@@ -148,6 +148,7 @@ export default async function AdminUserDetailPage({
                 <ValueRow label="Membership fees (monthly)" b={value.cashIn.renewals} />
                 <ValueRow label="Membership sign-up" b={value.cashIn.memberships} />
                 <ValueRow label="Gift cards bought" b={value.cashIn.giftCards} />
+                <ValueRow label="Hour packs bought" b={value.cashIn.hourPacks} />
                 <ValueRow label="Cash in" b={value.cashIn.total} strong tone="good" />
                 <ValueRow label="Membership discount" b={value.givenAway.membership} />
                 <ValueRow label="Coupons" b={value.givenAway.coupons} />
@@ -159,11 +160,12 @@ export default async function AdminUserDetailPage({
                 <ValueRow label="Discounts and free time" b={value.givenAway.total} strong tone="bad" />
                 <ValueRow label="Net" b={value.net} strong tone="net" />
                 <ValueRow label="Paid with a gift card" b={value.giftCardRedeemed} muted />
+                <ValueRow label="Paid with hour-pack hours" b={value.packHoursRedeemed} muted />
                 <ValueRow label="Refunded" b={value.refunded} muted />
               </tbody>
             </table>
             <p className="mt-3 text-xs text-neutral-500">
-              Cash in is money actually collected, after refunds and gift cards. Discounts and free time is the list-price value of discounts and free hours on bookings that were not cancelled. Free hours count only once they are used. Net is cash in minus discounts and free time. Gift card payments are shown separately because that money was already counted when the card was sold.
+              Cash in is money actually collected, after refunds and gift cards. Discounts and free time is the list-price value of discounts and free hours on bookings that were not cancelled. Free hours count only once they are used, and only hours that were given free: hours from a bought hour pack are not a discount. Net is cash in minus discounts and free time. Gift card and hour-pack payments are shown separately because that money was already counted when the card or pack was sold.
             </p>
           </div>
         ) : <p className="text-sm text-neutral-500">No money in or out for this customer yet.</p>}

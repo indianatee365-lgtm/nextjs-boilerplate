@@ -79,6 +79,7 @@ type BookingRow = {
   promo_discount: number | null
   veteran_discount: number | null
   credit_discount: number | null
+  id: string
   grounds_crew_discount: number | null
 }
 
@@ -104,14 +105,14 @@ export async function computeSalesInsights(serviceClient: any, now: Date = new D
   const currentMonthKey = `${todayKey.slice(0, 8)}01`
   const firstMonthStart = easternMidnightUtc(DATA_FLOOR)
 
-  const [events, bookings, giftCards, credits] = await Promise.all([
+  const [events, bookings, giftCards, credits, packUses] = await Promise.all([
     collectRevenueEvents(serviceClient, firstMonthStart),
     // All bookings ever, not just this window: "new customer" needs to know
     // whether someone had played before.
     fetchAllRows<BookingRow>(() =>
       serviceClient
         .from("bookings")
-        .select(`user_id, starts_at, ends_at, status, source, total, gift_card_applied, refund_amount,
+        .select(`id, user_id, starts_at, ends_at, status, source, total, gift_card_applied, refund_amount,
           paid_at, cancelled_at, membership_discount, coupon_discount, promo_discount, veteran_discount,
           credit_discount, grounds_crew_discount`)
         .order("starts_at")),
@@ -119,7 +120,22 @@ export async function computeSalesInsights(serviceClient: any, now: Date = new D
       serviceClient.from("gift_cards").select("balance, stripe_payment_id, active, expires_at").gt("balance", 0).order("created_at")),
     fetchAllRows<{ hours_remaining: number; active: boolean | null; expires_at: string | null; stripe_payment_id: string | null }>(() =>
       serviceClient.from("hour_credits").select("hours_remaining, active, expires_at, stripe_payment_id").gt("hours_remaining", 0).order("created_at")),
+    // Credit hours by source, so bought hour-pack hours (paid for when the
+    // pack sold) aren't counted again as a discount (2026-12-03).
+    fetchAllRows<{ booking_id: string; hours_used: number; hour_credits: { stripe_payment_id: string | null } | null }>(() =>
+      serviceClient.from("hour_credit_uses").select("booking_id, hours_used, hour_credits(stripe_payment_id)").order("created_at")),
   ])
+  const packShare = new Map<string, number>()
+  {
+    const totals = new Map<string, { all: number; paid: number }>()
+    for (const u of packUses) {
+      const t = totals.get(u.booking_id) ?? { all: 0, paid: 0 }
+      t.all += Number(u.hours_used ?? 0)
+      if (u.hour_credits?.stripe_payment_id) t.paid += Number(u.hours_used ?? 0)
+      totals.set(u.booking_id, t)
+    }
+    for (const [id, t] of totals) if (t.all > 0) packShare.set(id, t.paid / t.all)
+  }
 
   // Played = confirmed, already started, and not an admin test booking.
   const played = bookings.filter((b) =>
@@ -166,7 +182,8 @@ export async function computeSalesInsights(serviceClient: any, now: Date = new D
       .filter((c) => c > 0)
     const discounts = monthPlayed.reduce((d, b) =>
       d + Number(b.membership_discount ?? 0) + Number(b.coupon_discount ?? 0) + Number(b.promo_discount ?? 0)
-        + Number(b.veteran_discount ?? 0) + Number(b.credit_discount ?? 0) + Number(b.grounds_crew_discount ?? 0), 0)
+        + Number(b.veteran_discount ?? 0) + Number(b.credit_discount ?? 0) * (1 - (packShare.get(b.id) ?? 0))
+        + Number(b.grounds_crew_discount ?? 0), 0)
     const cancelled = bookings.filter((b) => b.status === "cancelled" && b.source !== "admin" && inMonth(b.cancelled_at))
 
     // Utilization counts from opening day in the opening month, only the days
