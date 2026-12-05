@@ -4,7 +4,6 @@ import Link from "next/link"
 import Stripe from "stripe"
 import { createServiceClient } from "@/lib/supabase/server"
 import { randomBytes } from "crypto"
-import { bonusFor, isBonusLive, BONUS_RULES_TEXT } from "@/lib/promos/holiday-bonus-rules"
 import { bonusRulesText } from "@/lib/campaigns/gift-bonus"
 
 function getStripe() {
@@ -37,11 +36,10 @@ export default async function GiftCardSuccessPage({
   const { recipientName, recipientEmail, senderName, amountCents, senderEmail, bonusTo, deliverOn } = pi.metadata!
   const arrives = deliverOn ? `${deliverDateLabel(deliverOn)} at ${GIFT_DELIVER_TIME_LABEL} Eastern` : null
   const amount = parseInt(amountCents) / 100
-  // Black Friday 2026 (legacy) or a campaign sale bonus stamped on the payment (lib/campaigns).
-  const campaignBonus = Number(pi.metadata?.bonusAmount) || 0
-  const bonus = campaignBonus > 0 ? campaignBonus : isBonusLive(new Date(pi.created * 1000)) ? bonusFor(amount) : 0
-  const bonusName = campaignBonus > 0 ? (pi.metadata?.bonusName || "sale") : "Black Friday"
-  const bonusRules = campaignBonus > 0 ? bonusRulesText(pi.metadata as Record<string, string>) : BONUS_RULES_TEXT
+  // Sale bonus card stamped on the payment by Admin > Sales (lib/campaigns).
+  const bonus = Number(pi.metadata?.bonusAmount) || 0
+  const bonusName = pi.metadata?.bonusName || "sale"
+  const bonusRules = bonusRulesText(pi.metadata as Record<string, string>)
   const bonusEmail = bonusTo !== "gift" && senderEmail ? senderEmail : recipientEmail
   const stripePaymentId = pi.id
 

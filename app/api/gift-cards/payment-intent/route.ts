@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server"
-import { isBonusLive } from "@/lib/promos/holiday-bonus-rules"
 import Stripe from "stripe"
 import { logFailure } from "@/lib/observability/notify"
 import { createServiceClient } from "@/lib/supabase/server"
@@ -26,7 +25,7 @@ export async function POST(request: NextRequest) {
     if (!amountCents || !recipientName || !recipientEmail || !senderName) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 })
     }
-    // Buyer's email: Stripe receipt, and where a kept Black Friday bonus card goes.
+    // Buyer's email: Stripe receipt, and where a kept sale bonus card goes.
     const buyerEmail = String(senderEmail ?? "").trim()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail)) {
       return NextResponse.json({ error: "Your email is required" }, { status: 400 })
@@ -74,7 +73,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       clientSecret: paymentIntent.client_secret,
-      bonusLive: isBonusLive(new Date(paymentIntent.created * 1000)) || campaignBonus > 0,
+      bonusLive: campaignBonus > 0,
       bonusAmount: campaignBonus,
       chargeCents: chargeAmount,
     })

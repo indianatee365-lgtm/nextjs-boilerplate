@@ -9,8 +9,8 @@ import { DAY_NAMES, dateWord, type GiftCardSale } from "./rules"
 type Db = any
 
 /**
- * Gift card bonus from a campaign sale (Admin > Campaigns), the reusable
- * version of the 2026 Black Friday bonus (lib/promos/holiday-bonus.ts).
+ * Gift card bonus from a sale in Admin > Sales (replaced the hardcoded
+ * 2026 Black Friday bonus, removed 2026-12-05).
  *
  * The rules travel in the Stripe payment's metadata, stamped when the buyer
  * started checkout, so the card is issued on the terms the buyer saw even if

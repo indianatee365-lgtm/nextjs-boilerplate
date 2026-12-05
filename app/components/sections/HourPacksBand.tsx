@@ -6,7 +6,7 @@ import { getWinterRates } from "@/lib/hour-packs/rates"
 const money = (cents: number) => `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`
 
 // Home page hour packs card, right under the hero (Jerrod, 2026-12-01).
-// Always on. Prices follow the Black Friday window in packs.ts; the crossed-out
+// Always on. Sale prices come from Admin > Sales; the crossed-out
 // regular rates and "save up to" come live from pricing_rules (rates.ts), so a
 // price change in /admin/pricing shows up here within the page's revalidate.
 export default async function HourPacksBand() {

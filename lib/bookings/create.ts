@@ -456,7 +456,7 @@ export async function createBooking(input: CreateBookingInput): Promise<CreateBo
       return { ok: false, status: 400, error: "Gift card has no remaining balance" }
     }
 
-    // Bonus cards (lib/promos/holiday-bonus-rules.ts) only cover sessions in a
+    // Bonus cards (sale bonus cards, Admin > Sales) only cover sessions in a
     // date range and on some weekdays. Plain gift cards have neither set.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: gcRules } = await (serviceClient as any).from("gift_cards")

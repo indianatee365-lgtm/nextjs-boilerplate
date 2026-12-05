@@ -37,7 +37,7 @@ interface GiftCardDetails {
   bonusTo: "me" | "gift"
   /** YYYY-MM-DD to email it that morning, or null for right away. */
   deliverOn: string | null
-  /** From the server: whether this payment gets the Black Friday bonus. */
+  /** From the server: whether this payment gets a sale bonus card (Admin > Sales). */
   bonusLive: boolean
 }
 

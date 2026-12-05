@@ -1,16 +1,11 @@
-import { isBonusLive } from "@/lib/promos/holiday-bonus-rules"
-
 /**
  * Prepaid hour packs (Jerrod, 2026-11-20). Safe to import in the browser:
  * prices and rules only. Fulfillment lives in ./fulfill.ts.
- *
- * Black Friday prices run during the sale window in
- * lib/promos/holiday-bonus-rules.ts (through Cyber Monday, Nov 30 2026),
- * then the regular price applies automatically.
+ * Sale prices come only from Admin > Sales (lib/campaigns/packs.ts).
  */
 export const HOUR_PACKS = [
-  { id: "5h", hours: 5, priceCents: 17500, salePriceCents: 15000 },
-  { id: "10h", hours: 10, priceCents: 32500, salePriceCents: 28000 },
+  { id: "5h", hours: 5, priceCents: 17500 },
+  { id: "10h", hours: 10, priceCents: 32500 },
 ] as const
 export type HourPack = (typeof HOUR_PACKS)[number]
 export type HourPackId = HourPack["id"]
@@ -26,22 +21,9 @@ export const REGULAR_RATE_HIGH = 50
 export interface RegularRates { low: number; high: number }
 export const FALLBACK_RATES: RegularRates = { low: REGULAR_RATE_LOW, high: REGULAR_RATE_HIGH }
 
-export function packSaleLive(at: Date = new Date()): boolean {
-  return isBonusLive(at)
-}
-
 /** What the pack costs right now (the server charges this). */
-export function packPriceCents(pack: { priceCents: number; salePriceCents: number }, saleLive: boolean = packSaleLive()): number {
-  return saleLive ? pack.salePriceCents : pack.priceCents
-}
-
-/** Most a pack saves, against the top winter rate (weekend nights), in whole dollars. */
-export function maxSavings(
-  pack: { hours: number; priceCents: number; salePriceCents: number },
-  saleLive: boolean = packSaleLive(),
-  rateHigh: number = REGULAR_RATE_HIGH,
-): number {
-  return Math.max(0, Math.round(pack.hours * rateHigh - packPriceCents(pack, saleLive) / 100))
+export function packPriceCents(pack: { priceCents: number }): number {
+  return pack.priceCents
 }
 
 /**
