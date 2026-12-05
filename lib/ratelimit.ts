@@ -34,3 +34,9 @@ export const funnelRatelimit = redis
 export const checkoutRatelimit = redis
   ? new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(8, "300s"), analytics: true })
   : noopLimiter
+
+// Public event request form (/api/events/request, 2026-12-04). A real customer
+// sends one, maybe two; this only stops a script from flooding Jerrod's phone.
+export const eventRequestRatelimit = redis
+  ? new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(3, "600s"), analytics: true })
+  : noopLimiter

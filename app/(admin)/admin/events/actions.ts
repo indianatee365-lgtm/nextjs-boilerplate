@@ -148,3 +148,10 @@ export async function searchCustomersAction(q: string): Promise<CustomerHit[]> {
   const { data } = await db.rpc("search_customers", { q: term })
   return (data ?? []) as CustomerHit[]
 }
+
+/** Event request form (2026-12-04): mark a request handled, or back to open. */
+export async function setEventRequestHandledAction(id: string, handled: boolean) {
+  const { db } = await admin()
+  await db.from("event_requests").update({ handled_at: handled ? new Date().toISOString() : null }).eq("id", id)
+  revalidatePath("/admin/events")
+}

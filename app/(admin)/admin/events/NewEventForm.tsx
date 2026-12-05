@@ -11,13 +11,17 @@ import { hostAmountFor, hostBlocks } from "@/lib/events/host"
 const field = "mt-1 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white"
 const label = "block text-xs font-medium text-neutral-400"
 
-export default function NewEventForm({ bays }: { bays: { id: string; name: string }[] }) {
+/** Fields filled in from an event request (/events/request, 2026-12-04). */
+export type EventPrefill = Partial<{ title: string; firstName: string; lastName: string; phone: string; email: string; smsOk: boolean; date: string; startTime: string; hours: string; bayIds: string[]; notes: string; host: boolean }>
+
+export default function NewEventForm({ bays, prefill }: { bays: { id: string; name: string }[]; prefill?: EventPrefill }) {
   const router = useRouter()
   const [f, setF] = useState({
     title: "", firstName: "", lastName: "", phone: "", email: "", smsOk: false,
     date: "", startTime: "18:00", hours: "3", bayIds: [] as string[],
     price: "", payment: "deposit" as "deposit" | "full", deposit: "", payBy: "", balanceDue: "", notes: "", sendLink: true,
     host: false, hostRate: "50", hostHours: [] as number[], details: "",
+    ...prefill,
   })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")

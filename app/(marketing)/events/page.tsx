@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import UpcomingParties from "@/components/parties/UpcomingParties";
+import EventRequestForm from "@/components/events/EventRequestForm";
 
 export const revalidate = 60;
 
@@ -134,12 +135,16 @@ export default function EventsPage() {
         <div className="rounded-2xl border border-[#00A651]/30 bg-[#00A651]/5 p-8 space-y-6">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-[#00A651]">Set up your event</p>
-            <h2 className="mt-2 text-xl font-semibold tracking-tight text-white">Get in Touch</h2>
+            <h2 className="mt-2 text-xl font-semibold tracking-tight text-white">Tell us about your event</h2>
             <p className="mt-3 text-sm leading-relaxed text-neutral-300">
-              Tell us what you're thinking, how many people you're expecting, and when. We'll take it from there and make sure everything is ready before your group walks through the door.
+              A few quick questions and we&apos;ll get back to you with a price and next steps.
             </p>
           </div>
+          <div id="request" className="scroll-mt-24">
+            <EventRequestForm />
+          </div>
           <div className="space-y-4 border-t border-white/10 pt-6">
+            <p className="text-xs text-neutral-500">Rather talk?</p>
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-[#00A651] mb-2">Phone</p>
               <a href="tel:+15744449365" className="text-sm text-neutral-300 transition hover:text-white">
