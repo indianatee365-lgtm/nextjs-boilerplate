@@ -7,6 +7,7 @@ import LeagueBand from "@/app/components/sections/LeagueBand"
 import BlackFridayBand from "@/app/components/sections/BlackFridayBand"
 import SaleBand from "@/app/components/sections/SaleBand"
 import HourPacksBand from "@/app/components/sections/HourPacksBand"
+import EventsBand from "@/app/components/sections/EventsBand"
 import LocalSEO from "@/app/components/sections/LocalSEO"
 import Reviews from "@/app/components/sections/Reviews"
 import PageContainer from "@/app/components/PageContainer"
@@ -36,6 +37,8 @@ export default function HomePage() {
           {/* A live campaign sale (Admin > Campaigns) leads; it disappears on its end date. */}
           <SaleBand />
           {isBonusLive() ? <BlackFridayBand /> : <HourPacksBand />}
+          {/* Events band: Christmas parties until Dec 25, year-round copy after. */}
+          <EventsBand />
           <LeagueBand />
           <HowItWorks />
           <Reviews />
