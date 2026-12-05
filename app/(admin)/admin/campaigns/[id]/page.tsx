@@ -42,7 +42,7 @@ function Days({ name, value }: { name: string; value?: number[] }) {
 
 export default async function CampaignPage({ params, searchParams }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ error?: string; saved?: string; armed?: string }>
+  searchParams: Promise<{ error?: string; saved?: string; armed?: string; quick?: string }>
 }) {
   const { id } = await params
   const sp = await searchParams
@@ -81,6 +81,23 @@ export default async function CampaignPage({ params, searchParams }: {
       {sp.error && <p className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">{sp.error}</p>}
       {sp.saved && <p className="rounded-xl border border-green-500/40 bg-green-500/10 p-3 text-sm text-green-300">Saved.{c.armed ? " The site and phone agent update within a minute." : ""}</p>}
       {sp.armed && <p className="rounded-xl border border-green-500/40 bg-green-500/10 p-3 text-sm text-green-300">Switched on. {state === "live" ? "It's live now." : `It goes live ${start.date} at ${start.time}.`} It turns off by itself at the end time.</p>}
+
+      {sp.quick && !c.armed && state === "draft" && (
+        <section className="rounded-2xl border border-green-500/40 bg-green-500/10 p-5 space-y-3">
+          <h2 className="text-lg font-semibold text-white">Your sale is set up. It is OFF.</h2>
+          <ol className="list-decimal space-y-1 pl-5 text-sm text-neutral-200">
+            <li>Read &quot;What people will see&quot; just below: the banner, the home page box, and what the phone agent will say.</li>
+            <li>Want different wording? Change it further down and press Save.</li>
+            <li>Happy with it? Tick the box and press Switch on. It turns itself off after the last day.</li>
+          </ol>
+          <form action={armCampaign} className="space-y-2">
+            <input type="hidden" name="id" value={c.id} />
+            <label className="flex items-center gap-2 text-sm text-neutral-200"><input type="checkbox" required /> I read &quot;What people will see&quot;.</label>
+            <button className="btn-primary px-5 py-2.5">Switch on ({start.date} to {end.date})</button>
+          </form>
+          <p className="text-xs text-neutral-400">Announcement email and text are at the bottom of this page. Nothing sends unless you press send.</p>
+        </section>
+      )}
 
       {/* What people will see */}
       <section className={box}>

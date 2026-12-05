@@ -37,7 +37,8 @@ export default async function CampaignsPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          <form action={createCampaign}><input type="hidden" name="kind" value="sale" /><button className="btn-primary px-4 py-2">New sale</button></form>
+          <Link href="/admin/campaigns/quick" className="btn-primary px-4 py-2">Quick sale (easy)</Link>
+          <form action={createCampaign}><input type="hidden" name="kind" value="sale" /><button className="btn-secondary px-4 py-2">New sale (full form)</button></form>
           <form action={createCampaign}><input type="hidden" name="kind" value="notice" /><button className="btn-secondary px-4 py-2">New notice</button></form>
         </div>
       </div>

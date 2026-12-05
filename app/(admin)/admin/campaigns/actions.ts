@@ -279,3 +279,75 @@ export async function sendCampaignSms(formData: FormData): Promise<void> {
   if (!claimed?.length) redirect(`/admin/campaigns/${id}`)
   await sendGroupMessage(formData) // same path and safety as Admin > SMS group texts; redirects to /admin/sms
 }
+
+/**
+ * Quick sale (the easy button, /admin/campaigns/quick): a handful of plain
+ * answers become a full sale, banner, home band and link included. Saved OFF;
+ * he switches it on from the sale's page after reading "What people will see".
+ */
+export async function quickSale(formData: FormData): Promise<void> {
+  const { user, serviceClient } = await requireAdmin()
+  const db = serviceClient as Db
+  const back = (msg: string): never => redirect(`/admin/campaigns/quick?error=${encodeURIComponent(msg.slice(0, 600))}`)
+  const name = str(formData, "name")
+  if (!name) back("Give the sale a name.")
+  const startKey = dateKey(formData, "start_date")
+  const endKey = dateKey(formData, "end_date")
+  if (!startKey || !endKey) back("Pick a start day and a last day.")
+  const starts = easternWallToUtc(startKey as string, 0)
+  const ends = easternWallToUtc(endKey as string, 23 * 60 + 59)
+  if (ends <= starts) back("The last day is before the start day.")
+  if (ends <= new Date()) back("The last day has already passed.")
+
+  const giftOn = formData.get("gift_on") === "on"
+  const packOn = formData.get("pack_on") === "on"
+  const bayOn = formData.get("bay_on") === "on"
+  if (!giftOn && !packOn && !bayOn) back("Tick at least one: gift cards, hour packs or bay time.")
+  const giftBonus = num(formData, "gift_bonus") ?? 20
+  const p5 = num(formData, "pack_5h") ?? 0
+  const p10 = num(formData, "pack_10h") ?? 0
+  const bayPct = num(formData, "bay_pct") ?? 20
+  const baySlow = formData.get("bay_slow") === "on"
+
+  const settings: SaleSettings & { previewOnly: boolean; bigOk: boolean } = {
+    audience: "everyone", lapsedDays: null, code: null, perCustomerLimit: null, totalLimit: null,
+    previewOnly: false, bigOk: false,
+    bay: {
+      on: bayOn, mode: "percent", value: bayPct,
+      days: bayOn && baySlow ? [1, 2, 3, 4, 5] : [], fromHour: null, toHour: bayOn && baySlow ? 16 : null,
+      sessionsFrom: null, sessionsTo: null,
+    },
+    giftCards: {
+      on: giftOn, mode: "bonus", bonusPer: 100, bonusAmount: giftBonus,
+      bonusValidFrom: dateKey(formData, "gift_from"), bonusValidTo: dateKey(formData, "gift_to"),
+      bonusDays: formData.get("gift_slow") === "on" ? [1, 2, 3, 4] : [],
+    },
+    hourPacks: { on: packOn, mode: "prices", prices: { "5h": p5, "10h": p10 }, bonusHours: { "5h": 0, "10h": 0 } },
+  }
+  if (packOn && !(p5 > 0) && !(p10 > 0)) back("Enter a sale price for at least one hour pack.")
+  const issues = await guardIssues(db, settings)
+  if (issues.length) back(issues.join(" ").replace(/tick "Yes, I mean it" to allow it\./, "use New sale (the full form) for a deal that big."))
+
+  // Wording, written once here; he can change any of it on the next screen.
+  const deals: string[] = []
+  if (giftOn) deals.push(`$${giftBonus} bonus with every $100 in gift cards`)
+  if (packOn) {
+    const hourly = [p5 > 0 ? p5 / 5 : Infinity, p10 > 0 ? p10 / 10 : Infinity]
+    deals.push(`hour packs from $${Math.floor(Math.min(...hourly))}/hr`)
+  }
+  if (bayOn) deals.push(`${bayPct}% off bay time${baySlow ? " weekdays before 4 PM" : ""}`)
+  const row = {
+    kind: "sale", name, armed: false, is_template: false, created_by: user.id,
+    starts_at: starts.toISOString(), ends_at: ends.toISOString(), settings,
+    banner_text: `${name.toUpperCase()}: ${deals.join(", ")}`,
+    band_title: name,
+    band_body: giftOn
+      ? "Gift cards are emailed right away, or on the day you pick. Keep the bonus card or give it."
+      : packOn ? "Prepay and play any day, any time, for 6 months." : "Book online any time, day or night.",
+    link_path: giftOn ? "/gift-cards" : packOn ? "/hour-packs" : "/book",
+  }
+  const { data, error } = await db.from("campaigns").insert(row).select("id").single()
+  if (error) back(error.message)
+  await logEvent(serviceClient, "campaign-created", `id=${data.id} kind=sale from=quick by=${user.id}`)
+  redirect(`/admin/campaigns/${data.id}?quick=1`)
+}
