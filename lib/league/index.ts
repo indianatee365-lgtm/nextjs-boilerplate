@@ -40,7 +40,11 @@ export interface League {
   founders_opens_at: string | null
   members_opens_at: string | null
   public_opens_at: string | null
-  /** Non-admins allowed to see the league while it is hidden. No other powers. */
+  /**
+   * Early-access players: can see the league while it is hidden and can start
+   * a team from the founders window on, like a founder. Since 2026-12-07 this
+   * is the fall 2026 players' "first crack" (lib/league/wind-down.ts).
+   */
   preview_user_ids: string[] | null
 }
 
@@ -72,9 +76,13 @@ export function signupWindow(league: League, now: Date = new Date()): SignupWind
   return "not_open"
 }
 
-/** Whether someone on this plan (null for no membership) may start a team in this window. */
-export function canStartTeam(window: SignupWindow, planSlug: string | null): boolean {
+/**
+ * Whether someone on this plan (null for no membership) may start a team in
+ * this window. earlyAccess (on preview_user_ids) gets in with the founders.
+ */
+export function canStartTeam(window: SignupWindow, planSlug: string | null, earlyAccess = false): boolean {
   if (window === "public") return true
+  if (earlyAccess && (window === "founders" || window === "members")) return true
   if (window === "members") return planSlug === "founder" || planSlug === "eagle" || planSlug === "albatross"
   if (window === "founders") return planSlug === "founder"
   return false

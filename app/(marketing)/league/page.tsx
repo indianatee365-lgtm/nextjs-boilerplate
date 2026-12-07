@@ -20,11 +20,12 @@ import LeagueSignup, { type MyTeam } from "./LeagueSignup"
 import FreeAgentJoin from "./FreeAgentJoin"
 import Link from "next/link"
 import LeagueComingSoon from "./ComingSoon"
+import { firstNight, longDay, price, seasonWeeks } from "@/lib/league/season"
 
 export const dynamic = "force-dynamic"
 
 const DESCRIPTION =
-  "Thursday Night League at Tee365 in Mishawaka. Two-person teams, A/B match play, 9 holes, 7 weeks from October 29. $20 a week, and 100% of the pot is paid out in cash."
+  `Thursday Night League at Tee365 in Mishawaka. Two-person teams, A/B match play, 9 holes, ${seasonWeeks} weeks from ${longDay(firstNight)}. ${price} a week, and 100% of the pot is paid out in cash.`
 
 const COMING_SOON_DESCRIPTION =
   "The next Tee365 indoor golf league in Mishawaka is coming soon. Follow @tee365.mishawaka on Instagram, Facebook and TikTok for dates and signup."
@@ -135,7 +136,7 @@ export default async function LeaguePage({ searchParams }: { searchParams: Promi
         }
       }
     } else {
-      canStart = isAdmin || (window !== "closed" && canStartTeam(window, await activePlanSlug(service, user.id)))
+      canStart = isAdmin || (window !== "closed" && canStartTeam(window, await activePlanSlug(service, user.id), isPreviewer))
       hasCard = await hasCardOnFile(service, user.id)
     }
   }

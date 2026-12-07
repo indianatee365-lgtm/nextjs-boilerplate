@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
   const window = signupWindow(league)
   if (!isAdmin) {
     if (window === "closed") return NextResponse.json({ error: "Signups for this league have closed" }, { status: 409 })
-    if (!canStartTeam(window, await activePlanSlug(service, user.id))) {
+    if (!canStartTeam(window, await activePlanSlug(service, user.id), (league.preview_user_ids ?? []).includes(user.id))) {
       return NextResponse.json({ error: "Signups aren't open for you yet. Check the dates on this page." }, { status: 403 })
     }
   }

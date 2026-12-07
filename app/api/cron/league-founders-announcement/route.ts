@@ -1,3 +1,4 @@
+import { SEASON, firstNight, lastNight, longDay, price, weekdayDay, weeksWord } from "@/lib/league/season"
 import { NextRequest, NextResponse } from "next/server"
 import { createServiceClient } from "@/lib/supabase/server"
 import { sendLeagueFoundersNotice } from "@/lib/telnyx/sms"
@@ -11,15 +12,15 @@ import { logEvent, logFailure, notifyOwner } from "@/lib/observability/notify"
 //     the mark removed if the send fails so only that founder is retried
 //   * ?requireLive=1 refuses to send unless the league is published, which is
 //     how the Friday 9:00am pg_cron job calls it
-const EVENT = "league-founders-announcement-sent"
+const EVENT = `league-founders-announcement-sent-${SEASON.key}`
 const SUBJECT = "Your guaranteed spot in the Thursday Night League"
 const HEADING = "Founders sign up first"
 
 function paragraphs(): string[] {
   return [
-    "Tee365's first league starts Thursday, October 29, and as a founder your spot is guaranteed. Signup is open to founders only until Monday morning, before anyone else can get in.",
+    `The Thursday Night League starts ${weekdayDay(firstNight)} and runs ${weeksWord()} weeks, through ${longDay(lastNight)}. As a founder your spot is guaranteed: signup is open to founders first, before anyone else can get in.`,
     "It's two-person teams, everyone plays their own ball, 9 holes a night on a different course each week. A/B match play with handicaps, so every skill level has a shot.",
-    "$20 a week per player, charged each league night, and 100% of the pot is paid out in cash.",
+    `${price} a week per player, charged each league night, and 100% of the pot is paid out in cash.`,
     "I'm running it personally. Every rule is written down on the league page before anyone tees off.",
   ]
 }

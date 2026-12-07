@@ -1,3 +1,4 @@
+import { SEASON, firstNight, lastNight, longDay, price, weekdayDay, weeksWord } from "@/lib/league/season"
 import { NextRequest, NextResponse } from "next/server"
 import { createServiceClient } from "@/lib/supabase/server"
 import { sendFounderMessage } from "@/lib/resend/email"
@@ -27,14 +28,14 @@ const LEAGUE_URL = "https://tee365.org/league"
 
 const MEMBERS = {
   approval: "league_members_announce_ok",
-  emailEvent: "league-members-announcement-email-sent",
-  smsEvent: "league-members-announcement-sms-sent",
+  emailEvent: `league-members-announcement-email-sent-${SEASON.key}`,
+  smsEvent: `league-members-announcement-sms-sent-${SEASON.key}`,
   subject: "Early signup for the Thursday Night League",
   heading: "Members get in early",
   paragraphs: [
-    "Tee365's first league starts Thursday, October 29, and as a member you can sign up now, two days before it opens to everyone on Wednesday.",
+    `The Thursday Night League starts ${weekdayDay(firstNight)}, and as a member you can sign up now, before it opens to everyone.`,
     "It's two-person teams, everyone plays their own ball, 9 holes a night on a different course each week. A/B match play with handicaps, so every skill level has a shot.",
-    "$20 a week per player, charged each league night, and 100% of the pot is paid out in cash. There's room for 16 teams.",
+    `${price} a week per player, charged each league night, for ${weeksWord()} weeks, and 100% of the pot is paid out in cash. There's room for 16 teams.`,
     "I'm running it personally, and every rule is written down on the league page before anyone tees off.",
   ],
 }
@@ -44,11 +45,11 @@ const PUBLIC_BODY = `Hi {{firstName}},
 
 ## The Thursday Night League is open
 
-Tee365's first league starts **Thursday, October 29** and runs seven weeks, through December 17. No league on Thanksgiving.
+The Thursday Night League starts **${weekdayDay(firstNight)}** and runs ${weeksWord()} weeks, through ${longDay(lastNight)}.
 
 Two-person teams, everyone plays their own ball, 9 holes a night on a different course each week. A/B match play with handicaps, so every skill level has a shot.
 
-**$20 a week per player, and 100% of the pot is paid out in cash.** There's room for 16 teams, and signup closes October 27.
+**${price} a week per player, and 100% of the pot is paid out in cash.** There's room for 16 teams, and signup closes ${longDay(SEASON.signupClosesOn)}.
 
 {{button:See the rules and sign up|${LEAGUE_URL}}}
 
@@ -58,8 +59,8 @@ Jerrod`
 
 const PUBLIC = {
   approval: "league_public_announce_ok",
-  emailEvent: "league-public-announcement-email-sent",
-  smsEvent: "league-public-announcement-sms-sent",
+  emailEvent: `league-public-announcement-email-sent-${SEASON.key}`,
+  smsEvent: `league-public-announcement-sms-sent-${SEASON.key}`,
 }
 
 export async function GET(request: NextRequest) {
