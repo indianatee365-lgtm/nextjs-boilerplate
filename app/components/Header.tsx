@@ -25,6 +25,7 @@ export default async function Header() {
         <nav className="flex items-center gap-1">
           <Link href="/about" className="hidden sm:inline-flex items-center rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm font-semibold tracking-wide text-white transition hover:bg-white/10">About</Link>
           <Link href="/events" className="hidden sm:inline-flex items-center rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm font-semibold tracking-wide text-white transition hover:bg-white/10">Events</Link>
+          <Link href="/league" className="hidden lg:inline-flex items-center rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm font-semibold tracking-wide text-white transition hover:bg-white/10">League</Link>
           {/* Gift Cards + Hour Packs show on phones too, so the pills shrink a
               little below sm to keep the row on one line at 360px. */}
           <Link href="/gift-cards" className="inline-flex items-center whitespace-nowrap rounded-lg border border-white/10 bg-white/5 px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold sm:tracking-wide text-white transition hover:bg-white/10">Gift Cards</Link>

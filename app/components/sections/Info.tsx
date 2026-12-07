@@ -40,7 +40,7 @@ export default async function Info() {
 
         <p className="mt-4 max-w-2xl text-sm leading-6 text-neutral-300">
           Tee365 is a 24/7 indoor golf space designed for quick sessions,
-          late-night practice, or competition with your buddies.
+          late-night practice, competition with your buddies, or league play.
           We&apos;re at 4615 Grape Rd in Mishawaka, open every hour of every day.
         </p>
 

@@ -34,7 +34,7 @@ export default function FeatureBand() {
 
             <li className="flex gap-3">
               <span className="mt-1 h-2 w-2 rounded-full" style={{ backgroundColor: "var(--brand)" }} />
-              Practice and full rounds
+              Practice, rounds, and leagues
             </li>
 
             <li className="flex gap-3">

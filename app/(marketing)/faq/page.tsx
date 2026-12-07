@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { firstNight, lastNight, longDay, price, seasonWeeks } from "@/lib/league/season"
 import { FAQItem } from "./FAQItem";
 
 export const metadata: Metadata = {
@@ -41,6 +42,7 @@ const faqs = [
   { q: "What launch monitor technology does Tee365 use?", a: "Every bay runs on the Uneekor EYE XR, an overhead camera-based launch monitor and swing analysis system. It tracks 19 data points per swing, including club speed, face angle, path, spin, and carry, with no stickers or marked balls required. Full breakdown on our Technology page." },
   { q: "Is it as good as Trackman?", a: "It's the same class of technology, built specifically for an indoor bay. Trackman and other radar-based systems were designed for outdoor range use and can be more sensitive to bay depth indoors. The Uneekor EYE XR reads the ball and club directly from overhead at impact, so you get comparable data (club speed, spin, path, launch angle, and more) without needing the extra room a radar signal wants." },
   { q: "How is Tee365 different from other indoor golf places?", a: "Tee365 is built for golfers who want to practice and play. Private bays, open 24/7, no bar, no crowds, and no staff to wait on. Book online, get a door code, and play. Think of it as a 24-hour gym for golf." },
+  { q: "Do you have a golf league?", a: `Yes. The Thursday Night League runs ${seasonWeeks} Thursdays, ${longDay(firstNight)} to ${longDay(lastNight)}, ${lastNight.slice(0, 4)}, with 5:30pm and 7:30pm tee times. Two-person teams, A/B match play with handicaps, 9 holes on a different course each week, ${price} per player a night, and 100% of the pot is paid out in cash. Founders sign up first, then members, then everyone. Rules and signup at tee365.org/league.` },
   { q: "Can I host a party or group event at Tee365?", a: "Yes. Tee365 hosts birthdays, bachelor and bachelorette parties, corporate team building, holiday parties, and group outings, from one bay up to a full facility buyout, at any hour of any day. Tell us your group size and date at tee365.org/events. For watch parties and contests open to the public, see tee365.org/parties." },
   { q: "Is there an age requirement?", a: "Minors of any age are always welcome with a parent or guardian. To book or visit unaccompanied, you must be 18 or older, or 16 or older if you're a member." },
   { q: "Can I bring my pet?", a: "Service animals are always welcome. We're not able to allow other pets or animals in the facility." },
