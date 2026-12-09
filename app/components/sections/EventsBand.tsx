@@ -2,8 +2,8 @@ import Link from "next/link"
 import { easternDateKey } from "@/lib/time/eastern"
 
 // Home page events band (Jerrod, 2026-12-04: "a section on the main page for
-// events, not just the footer", leading with Christmas parties). Christmas copy
-// runs Nov 15 to Dec 25 (Eastern) and switches back to the year-round version by
+// events, not just the footer"). Holiday-season copy (Jerrod 2026-12-09: holiday
+// party, not Christmas only; most December requests aren't Christmas) runs Nov 15 to Dec 25 (Eastern) and switches back to the year-round version by
 // itself; the home page revalidates every 5 minutes. Both point at the event
 // request form (/events/request). Facts only from /events and the event
 // checklist rules: bring your own food, no alcohol, tables on request, loaner
@@ -16,9 +16,9 @@ function copyFor(dateKey: string): Copy {
   if (md >= "11-15" && md <= "12-25") {
     return {
       festive: true,
-      eyebrow: "Christmas parties",
-      title: "Hold your Christmas party at Tee365",
-      body: "Office party, family get-together, or the friends you only see in December. Book one bay or all four, bring the food and the gift exchange, and play any course in the world. Golfers and first-timers alike.",
+      eyebrow: "Holiday parties and private events",
+      title: "Bring your party to Tee365",
+      body: "Holiday party, birthday, team outing, or just a reason to get everyone together. Book one bay or all four, bring your own food, and play any course in the world. Golfers and first-timers alike.",
       cta: "Plan your party",
     }
   }

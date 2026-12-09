@@ -35,13 +35,27 @@ export default async function AnnouncementBar() {
 
   const supabase = await createServiceClient()
 
-  // Thursday Night League gets the bar while public signups are open (2026-10-19).
+  // Thursday Night League gets the bar from the founders window on (2026-12-09;
+  // was public window only, 2026-10-19). Before public opens it says who can
+  // sign up now and when everyone else can.
   // League tables are newer than lib/supabase/types.ts, so this query is untyped.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: leagueRow } = await (supabase as any).from("leagues").select("*").eq("slug", LEAGUE_SLUG).maybeSingle()
   const league = leagueRow as League | null
   const leagueCloses = league ? signupClosesAt(league) : null
-  if (league?.active && signupWindow(league) === "public") {
+  const leagueWindow = league ? signupWindow(league) : null
+  if (league?.active && (leagueWindow === "founders" || leagueWindow === "members") && league.public_opens_at) {
+    const starts = new Date(`${league.starts_on}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })
+    const everyone = new Date(league.public_opens_at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/Indiana/Indianapolis" })
+    const who = leagueWindow === "founders" ? "Founders" : "Members"
+    return (
+      <Bar href="/league">
+        <span>Thursday Night League starts {starts} · {who} sign up now, everyone {everyone}</span>
+        <span aria-hidden="true">→</span>
+      </Bar>
+    )
+  }
+  if (league?.active && leagueWindow === "public") {
     const starts = new Date(`${league.starts_on}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })
     return (
       <Bar href="/league">

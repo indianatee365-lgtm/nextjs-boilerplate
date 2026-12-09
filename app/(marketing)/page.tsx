@@ -34,7 +34,7 @@ export default function HomePage() {
           {/* A live campaign sale (Admin > Campaigns) leads; it disappears on its end date. */}
           <SaleBand />
           <HourPacksBand />
-          {/* Events band: Christmas parties until Dec 25, year-round copy after. */}
+          {/* Events band: holiday-season copy until Dec 25, year-round copy after. */}
           <EventsBand />
           <LeagueBand />
           <HowItWorks />
