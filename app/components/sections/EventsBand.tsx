@@ -14,9 +14,8 @@ type Copy = { eyebrow: string; title: string; body: string; cta: string; festive
 function copyFor(dateKey: string): Copy {
   const md = dateKey.slice(5)
   if (md >= "11-15" && md <= "12-25") {
-    // Plain look, no red or snowflake (Jerrod 2026-12-09: not Christmas only).
     return {
-      festive: false,
+      festive: true,
       eyebrow: "Holiday parties and private events",
       title: "Bring your party to Tee365",
       body: "Holiday party, birthday, team outing, or just a reason to get everyone together. Book one bay or all four, bring your own food, and play any course in the world. Golfers and first-timers alike.",
