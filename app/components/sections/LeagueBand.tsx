@@ -1,5 +1,4 @@
 import Link from "next/link"
-import Section from "../ui/Section"
 import { createServiceClient } from "@/lib/supabase/server"
 import { LEAGUE_SLUG, leagueNights, signupWindow, type League } from "@/lib/league"
 
@@ -33,7 +32,7 @@ export default async function LeagueBand() {
   ]
 
   return (
-    <Section glowSide="right">
+    <section>
       <div className="rounded-3xl border border-[color:var(--brandLine)] bg-black/40 p-8 md:p-12">
         <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--brand)" }}>
           Now signing up
@@ -66,6 +65,6 @@ export default async function LeagueBand() {
           <span className="text-sm text-neutral-400">No partner? Join the free agent list and we will pair you up.</span>
         </div>
       </div>
-    </Section>
+    </section>
   )
 }
