@@ -92,9 +92,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     await serviceClient.from("disclosure_acknowledgments").upsert(
       disclosureIds.map((did) => ({
         user_id: booking.user_id, disclosure_id: did, booking_id: booking.id,
-        body_snapshot: bodyMap[did] ?? null, acknowledged_at: new Date().toISOString(),
+        body_snapshot: bodyMap[did] ?? null,
       })),
-      { onConflict: "booking_id,disclosure_id" }
+      { onConflict: "user_id,disclosure_id" }
     )
   }
 

@@ -647,9 +647,9 @@ export async function createBooking(input: CreateBookingInput): Promise<CreateBo
       await serviceClient.from("disclosure_acknowledgments").upsert(
         disclosureIds.map((id: string) => ({
           user_id: userId, disclosure_id: id, booking_id: booking.id,
-          body_snapshot: bodyMap[id] ?? null, acknowledged_at: new Date().toISOString(),
+          body_snapshot: bodyMap[id] ?? null,
         })),
-        { onConflict: "booking_id,disclosure_id" }
+        { onConflict: "user_id,disclosure_id" }
       )
     }
 
@@ -922,9 +922,8 @@ export async function createBooking(input: CreateBookingInput): Promise<CreateBo
         disclosure_id: id,
         booking_id: booking.id,
         body_snapshot: bodyMap[id] ?? null,
-        acknowledged_at: new Date().toISOString(),
       })),
-      { onConflict: "booking_id,disclosure_id" }
+      { onConflict: "user_id,disclosure_id" }
     )
   }
 
