@@ -126,8 +126,11 @@ export default async function AdminBookingsPage({
         bays(id, name, number),
         profiles!user_id(id, first_name, last_name, phone, sms_consent)
       `)
-      .gte("starts_at", start.toISOString())
+      // Overlap, not starts-on-this-day (2026-12-12): a 10:30pm-2:30am
+      // session also has to show on the next morning's grid, or that day
+      // looks open from midnight to 2:30.
       .lt("starts_at", end.toISOString())
+      .gt("ends_at", start.toISOString())
       .order("starts_at")
     bookings = data
 

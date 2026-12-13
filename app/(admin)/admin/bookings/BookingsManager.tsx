@@ -102,11 +102,22 @@ function etSlot(date: Date, roundUp: boolean): number {
   return roundUp ? Math.ceil(raw) : Math.floor(raw)
 }
 
-function bookingSlotSpan(startsAt: string, endsAt: string): { start: number; end: number } {
-  const start = etSlot(new Date(startsAt), false)
-  let end = etSlot(new Date(endsAt), true)
+// A booking's span on the day being shown (2026-12-12). Reading only the
+// time of day turned a 10:30pm-2:30am session into a single 10:30 sliver
+// (end 2:30 wraps below start), and the next morning never showed it. Now a
+// session that started yesterday starts at the top of the grid and one that
+// runs past midnight runs to the bottom, each labelled on the card.
+function bookingSlotSpanOnDay(startsAt: string, endsAt: string, dayKey: string): { start: number; end: number; fromYesterday: boolean; pastMidnight: boolean } {
+  const s = new Date(startsAt)
+  // ends_at exactly at midnight belongs to this day, not the next.
+  const e = new Date(new Date(endsAt).getTime() - 1)
+  const fromYesterday = etDateKey(s) < dayKey
+  const pastMidnight = etDateKey(e) > dayKey
+  const start = fromYesterday ? 0 : etSlot(s, false)
+  let end = pastMidnight ? SLOTS.length : etSlot(new Date(endsAt), true)
+  if (end === 0 && !pastMidnight) end = SLOTS.length
   if (end <= start) end = start + 1
-  return { start, end }
+  return { start, end, fromYesterday, pastMidnight }
 }
 
 // Eastern calendar day (YYYY-MM-DD) an instant falls on.
@@ -362,7 +373,7 @@ export default function BookingsManager({
       // 30 minutes of the original start keeps the exact original time.
       const moving = bookings.find((x) => x.id === id)
       if (moving && moving.bays?.id !== bay.id) {
-        const origSlot = bookingSlotSpan(moving.starts_at, moving.ends_at).start
+        const origSlot = bookingSlotSpanOnDay(moving.starts_at, moving.ends_at, selectedDate).start
         if (Math.abs(dropSlot - origSlot) <= 1) startsAt = new Date(moving.starts_at)
       }
       const when = startsAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Indiana/Indianapolis" })
@@ -413,7 +424,7 @@ export default function BookingsManager({
   function startResize(e: React.MouseEvent, block: BlockedTime, edge: "start" | "end") {
     e.preventDefault()
     e.stopPropagation()
-    const { start, end } = bookingSlotSpan(block.starts_at, block.ends_at)
+    const { start, end } = bookingSlotSpanOnDay(block.starts_at, block.ends_at, selectedDate)
     resizeRef.current = { id: block.id, edge, origStart: start, origEnd: end }
     setResizePreview({ id: block.id, start, end })
     setIsResizing(true)
@@ -789,7 +800,7 @@ export default function BookingsManager({
             visibleBookings
               .filter((booking) => booking.bays?.id === bay.id)
               .map((booking) => {
-                const { start, end } = bookingSlotSpan(booking.starts_at, booking.ends_at)
+                const { start, end, fromYesterday, pastMidnight } = bookingSlotSpanOnDay(booking.starts_at, booking.ends_at, selectedDate)
                 // A finished session is a good outcome, not a faded one -
                 // Jerrod's call 2026-08-31: gray read as "less important,"
                 // completed should read as positive (green), same family as
@@ -799,7 +810,9 @@ export default function BookingsManager({
                   <div
                     key={booking.id}
                     style={{ gridColumn: bi + 2, gridRow: `${slotRow(start)} / ${slotRow(end)}` }}
-                    draggable={booking.status !== "cancelled" && !isCompleted}
+                    // Drop rebuilds the start on the date being shown, so a
+                    // session carried over from yesterday can't be dragged here.
+                    draggable={booking.status !== "cancelled" && !isCompleted && !fromYesterday}
                     onDragStart={(e) => {
                       const rect = e.currentTarget.getBoundingClientRect()
                       const span = Math.max(1, end - start)
@@ -818,14 +831,22 @@ export default function BookingsManager({
                         : "border-yellow-500/50 bg-yellow-500/20 text-yellow-400"
                     }`}
                   >
+                    {fromYesterday && (
+                      <div className="text-[10px] font-medium opacity-75">↑ from yesterday</div>
+                    )}
                     <div className="font-medium">
                       {booking.profiles?.first_name} {booking.profiles?.last_name?.[0]}.
                     </div>
                     <div className="opacity-75">
+                      {fromYesterday && "Yest "}
                       {new Date(booking.starts_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Indiana/Indianapolis" })}
                       {" – "}
                       {new Date(booking.ends_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Indiana/Indianapolis" })}
+                      {pastMidnight && " tmrw"}
                     </div>
+                    {pastMidnight && (
+                      <div className="text-[10px] font-medium opacity-75">continues past midnight ↓</div>
+                    )}
                     {splitExtensions(booking).customer > 0 && (
                       <div className="font-medium text-amber-400">
                         +{splitExtensions(booking).customer} min by customer, ${splitExtensions(booking).paid.toFixed(2)}
