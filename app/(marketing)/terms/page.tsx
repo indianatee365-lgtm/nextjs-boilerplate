@@ -96,6 +96,13 @@ export default function TermsPage() {
         </section>
 
         <section>
+          <h2 className="text-lg font-semibold text-white mb-2">8a. Guest Wi-Fi</h2>
+          <p>
+            Free guest Wi-Fi is a courtesy, provided as is, and may be limited, changed or unavailable at any time. By connecting you agree to the Wi-Fi terms shown when you join, including lawful use only. It is a public network: Tee365 is not responsible for your data, your device, or anything lost or intercepted while connected, and may limit, block or disconnect any device. Tee365 may log device and connection information to protect the network and share it with law enforcement when required.
+          </p>
+        </section>
+
+        <section>
           <h2 className="text-lg font-semibold text-white mb-2">9. Contact</h2>
           <p>
             Questions about these terms? Contact us at{" "}
