@@ -1,6 +1,7 @@
 import { createServiceClient } from "@/lib/supabase/server"
 import { logEvent } from "@/lib/observability/notify"
 import { doorOpensAt } from "@/lib/access-control/constants"
+import { getGuestWifi, wifiHtml } from "@/lib/wifi/guest"
 import { MESS_REMINDER_HTML } from "@/lib/bookings/mess-reminder"
 
 function fmt(amount: number): string {
@@ -387,6 +388,7 @@ export async function sendAccessCodeEmail({
 <span style="display:inline-block;padding:16px 32px;border-radius:8px;background:#0f1f0f;border:1px solid #1a3a1a;font-size:32px;font-weight:700;letter-spacing:6px;color:#4ade80;">${accessCode}</span>
 </td></tr></table>
 <p style="margin:0 0 16px;color:#a3a3a3;font-size:15px;line-height:1.6;">Your code becomes active at <strong style="color:#fff;">${worksFromStr}</strong>, fifteen minutes before you start.</p>
+${wifiHtml(await getGuestWifi())}
 ${handoffHtml}
 ${messReminder ? MESS_REMINDER_HTML.replace("margin:16px 0 0", "margin:0 0 16px") : ""}
 <p style="margin:0;color:#a3a3a3;font-size:15px;line-height:1.6;">You can also find this code any time on your <a href="https://tee365.org/account/bookings" style="color:#4ade80;text-decoration:none;">account bookings page</a>.</p>

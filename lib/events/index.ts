@@ -6,6 +6,7 @@ import { grantBayAccess, revokeBayAccess } from "@/lib/access-control"
 import { DOOR_OPENS_EARLY_MINUTES } from "@/lib/access-control/constants"
 import { sendFounderMessage } from "@/lib/resend/email"
 import { sendEventText } from "@/lib/telnyx/sms"
+import { getGuestWifi, wifiSmsLine, wifiText, type GuestWifi } from "@/lib/wifi/guest"
 import { logEvent, logFailure, notifyOwner } from "@/lib/observability/notify"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -492,17 +493,17 @@ export function dueEventDoorSteps(e: Pick<EventRow, "status" | "starts_at" | "en
   return out
 }
 
-function doorText(e: EventRow): string {
+function doorText(e: EventRow, wifi: GuestWifi | null = null): string {
   const tz = "America/Indiana/Indianapolis"
   const t = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" })
   const start = new Date(e.starts_at).getTime()
-  return `Door code: ${e.door_pin}. The door opens for you at ${t(start - EVENT_BUFFER_MIN * 60000)} (the code won't work before then), and the bays turn on at ${t(start - EVENT_BAYS_EARLY_MIN * 60000)}. The code works until ${t(new Date(e.ends_at).getTime() + EVENT_BUFFER_MIN * 60000)}.`
+  return `Door code: ${e.door_pin}. The door opens for you at ${t(start - EVENT_BUFFER_MIN * 60000)} (the code won't work before then), and the bays turn on at ${t(start - EVENT_BAYS_EARLY_MIN * 60000)}. The code works until ${t(new Date(e.ends_at).getTime() + EVENT_BUFFER_MIN * 60000)}.${wifi ? " " + wifiText(wifi) : ""}`
 }
 
 // Door code text, one line per fact with an emoji (2026-12-01, Jerrod).
 // Emojis make it a unicode SMS (shorter segments); fine for one text per event.
 const MAPS_URL = "https://maps.google.com/?q=Tee365+4615+Grape+Rd+Mishawaka+IN"
-function doorSms(e: EventRow): string {
+function doorSms(e: EventRow, wifi: GuestWifi | null = null): string {
   const tz = "America/Indiana/Indianapolis"
   const t = (ms: number) => new Date(ms).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" })
   const start = new Date(e.starts_at).getTime()
@@ -512,6 +513,7 @@ function doorSms(e: EventRow): string {
     `🚪 Door opens ${t(start - EVENT_BUFFER_MIN * 60000)} (the code won't work before then)`,
     `🏌️ Bays turn on ${t(start - EVENT_BAYS_EARLY_MIN * 60000)}`,
     `⏰ Code works until ${t(new Date(e.ends_at).getTime() + EVENT_BUFFER_MIN * 60000)}`,
+    ...(wifi ? [wifiSmsLine(wifi)] : []),
     `📍 4615 Grape Rd, Mishawaka: ${MAPS_URL}`,
     "📞 Questions? (574) 444-9365",
   ].join("\n")
@@ -546,17 +548,18 @@ export async function runEventDoors(db: SupabaseClient, now: Date): Promise<stri
         if (step === "send") {
           if (!e.door_pin) continue // no code yet; retried next run
           const first = e.contact_name.split(" ")[0]
+          const wifi = await getGuestWifi()
           let ok = false
           if (e.contact_email) {
             try {
               await sendFounderMessage({ to: e.contact_email, firstName: first, kind: "event-door-code", subject: `Door code for ${e.title}`, heading: "Your door code",
-                paragraphs: [`${e.title}, ${whenLabel(e.starts_at, e.ends_at)}.`, doorText(e), "Tee365, 4615 Grape Rd, Mishawaka. Enjoy!"], ctaText: "Your event details", ctaUrl: eventUrl(e.token) })
+                paragraphs: [`${e.title}, ${whenLabel(e.starts_at, e.ends_at)}.`, doorText(e, wifi), "Tee365, 4615 Grape Rd, Mishawaka. Enjoy!"], ctaText: "Your event details", ctaUrl: eventUrl(e.token) })
               ok = true
             } catch (err) { await logFailure(db, "event-code-email-FAILED", `event=${e.id} err=${String(err).slice(0, 200)}`) }
           }
           if (e.sms_ok && e.contact_phone) {
             try {
-              await sendEventText({ to: e.contact_phone, kind: "event-door-code", body: doorSms(e) })
+              await sendEventText({ to: e.contact_phone, kind: "event-door-code", body: doorSms(e, wifi) })
               ok = true
             } catch (err) { await logFailure(db, "event-code-sms-FAILED", `event=${e.id} err=${String(err).slice(0, 200)}`) }
           }

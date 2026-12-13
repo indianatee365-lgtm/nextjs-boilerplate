@@ -873,6 +873,12 @@ export type Database = {
         }
         Relationships: []
       }
+      guest_wifi: {
+        Row: { id: number; password: string; rotated_at: string; ssid: string }
+        Insert: { id?: number; password: string; rotated_at?: string; ssid: string }
+        Update: { id?: number; password?: string; rotated_at?: string; ssid?: string }
+        Relationships: []
+      }
       hour_credit_uses: {
         Row: {
           booking_id: string

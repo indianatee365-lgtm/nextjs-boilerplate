@@ -4,6 +4,7 @@ import { createServiceClient } from "@/lib/supabase/server"
 import { logEvent } from "@/lib/observability/notify"
 import { doorOpensAt } from "@/lib/access-control/constants"
 import { MESS_REMINDER_SMS } from "@/lib/bookings/mess-reminder"
+import { getGuestWifi, wifiSmsLine } from "@/lib/wifi/guest"
 
 export function normalizePhone(phone: string): string {
   const digits = phone.replace(/\D/g, "")
@@ -362,6 +363,7 @@ export async function sendAccessCodeReminder({
       ". Come on in and grab a seat, your time starts at " + timeStr + "."
     : ""
 
+  const wifi = wifiSmsLine(await getGuestWifi())
   // One line per fact with an emoji, plus map link and call number (2026-12-01, Jerrod).
   await sendSms(
     to,
@@ -371,6 +373,7 @@ export async function sendAccessCodeReminder({
       "\n\n1️⃣ Tap the keypad to wake it up" +
       "\n2️⃣ Enter your code" +
       "\n3️⃣ Press the checkmark" +
+      (wifi ? "\n\n" + wifi : "") +
       handoff +
       (messReminder ? MESS_REMINDER_SMS : "") +
       "\n\n📍 4615 Grape Rd, Mishawaka: https://maps.google.com/?q=Tee365+4615+Grape+Rd+Mishawaka+IN" +
