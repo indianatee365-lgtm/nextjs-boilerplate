@@ -101,16 +101,16 @@ export async function GET(request: NextRequest) {
   // ---- preview to one admin ----
   const previewTo = q.get("preview")
   if (previewTo) {
-    const { data: admin } = await db.from("profiles").select("first_name, phone, sms_consent, role").eq("id", previewTo).maybeSingle()
-    const a = admin as { first_name: string; phone: string | null; sms_consent: boolean; role: string } | null
+    const { data: admin } = await db.from("profiles").select("first_name, phone, sms_consent, sms_promos, role").eq("id", previewTo).maybeSingle()
+    const a = admin as { first_name: string; phone: string | null; sms_consent: boolean; sms_promos: boolean; role: string } | null
     if (!a || a.role !== "admin") return NextResponse.json({ error: "Preview goes to admin accounts only" }, { status: 400 })
     const { data: { user } } = await db.auth.admin.getUserById(previewTo)
     if (audience === "members") {
       if (user?.email) await sendFounderMessage({ to: user.email, firstName: a.first_name, subject: `[Preview] ${membersCopy.subject}`, heading: membersCopy.heading, paragraphs: membersCopy.paragraphs, ctaText: "See the league and sign up", ctaUrl: LEAGUE_URL, kind: "founder-message-preview" })
-      if (textsOn && a.phone && a.sms_consent) await sendLeagueMembersNotice({ to: a.phone, firstName: a.first_name })
+      if (textsOn && a.phone && a.sms_consent && a.sms_promos) await sendLeagueMembersNotice({ to: a.phone, firstName: a.first_name })
     } else {
       if (user?.email) await sendCampaignTest({ to: user.email, subject: `[Preview] ${PUBLIC_SUBJECT}`, body: PUBLIC_BODY, firstName: a.first_name })
-      if (textsOn && a.phone && a.sms_consent) await sendLeaguePublicNotice({ to: a.phone })
+      if (textsOn && a.phone && a.sms_consent && a.sms_promos) await sendLeaguePublicNotice({ to: a.phone })
     }
     await logEvent(db, `league-${audience}-announcement-preview`, `to=${previewTo}`)
     return NextResponse.json({ preview: true, audience })
@@ -133,11 +133,11 @@ export async function GET(request: NextRequest) {
   let people: Person[] = []
   if (audience === "members") {
     const { data: rows } = await db.from("memberships")
-      .select("user_id, plan_type, profiles(first_name, phone, sms_consent)")
+      .select("user_id, plan_type, profiles(first_name, phone, sms_consent, sms_promos)")
       .in("plan_type", ["eagle", "albatross"]).eq("status", "active")
-    for (const r of (rows ?? []) as { user_id: string; profiles: { first_name: string; phone: string | null; sms_consent: boolean } | null }[]) {
+    for (const r of (rows ?? []) as { user_id: string; profiles: { first_name: string; phone: string | null; sms_consent: boolean; sms_promos: boolean } | null }[]) {
       const { data: { user } } = await db.auth.admin.getUserById(r.user_id)
-      people.push({ userId: r.user_id, email: user?.email ?? null, firstName: r.profiles?.first_name ?? null, phone: r.profiles?.phone ?? null, sms: Boolean(r.profiles?.phone && r.profiles.sms_consent) })
+      people.push({ userId: r.user_id, email: user?.email ?? null, firstName: r.profiles?.first_name ?? null, phone: r.profiles?.phone ?? null, sms: Boolean(r.profiles?.phone && r.profiles.sms_consent && r.profiles.sms_promos) })
     }
   } else {
     const audienceRows = await getAudience()
@@ -153,12 +153,12 @@ export async function GET(request: NextRequest) {
       m.membershipPlan !== "eagle" && m.membershipPlan !== "albatross" && !already.has(m.userId))
     const ids = eligible.map((m) => m.userId!)
     const { data: profs } = ids.length
-      ? await db.from("profiles").select("id, phone, sms_consent").in("id", ids)
+      ? await db.from("profiles").select("id, phone, sms_consent, sms_promos").in("id", ids)
       : { data: [] }
-    const smsById = new Map(((profs ?? []) as { id: string; phone: string | null; sms_consent: boolean }[]).map((p) => [p.id, p]))
+    const smsById = new Map(((profs ?? []) as { id: string; phone: string | null; sms_consent: boolean; sms_promos: boolean }[]).map((p) => [p.id, p]))
     people = eligible.map((m) => {
       const p = smsById.get(m.userId!)
-      return { userId: m.userId!, email: m.optedOut ? null : m.displayEmail, firstName: m.firstName, phone: p?.phone ?? null, sms: Boolean(p?.phone && p.sms_consent) }
+      return { userId: m.userId!, email: m.optedOut ? null : m.displayEmail, firstName: m.firstName, phone: p?.phone ?? null, sms: Boolean(p?.phone && p.sms_consent && p.sms_promos) }
     })
   }
 

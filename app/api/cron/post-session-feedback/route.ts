@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
 
   const { data: sessions, error } = await serviceClient
     .from("bookings")
-    .select("id, user_id, ends_at, bays(name), profiles!user_id(first_name, phone, sms_consent, review_sms_sent_at, google_review_at)")
+    .select("id, user_id, ends_at, bays(name), profiles!user_id(first_name, phone, sms_consent, sms_promos, review_sms_sent_at, google_review_at)")
     .eq("status", "confirmed")
     .is("feedback_email_sent_at", null)
     // One feedback email per group: the second bay of a two-bay booking is
@@ -68,7 +68,7 @@ export async function GET(request: NextRequest) {
   for (const booking of sessions ?? []) {
     const bay = booking.bays as { name: string } | null
     const profile = booking.profiles as {
-      first_name: string; phone: string | null; sms_consent: boolean
+      first_name: string; phone: string | null; sms_consent: boolean; sms_promos: boolean
       review_sms_sent_at: string | null; google_review_at: string | null
     } | null
 
@@ -76,7 +76,7 @@ export async function GET(request: NextRequest) {
     // after their first session, regulars after their next one, and never
     // anyone who already left a Google review or didn't consent to texts.
     // Runs before the email so a missing email address doesn't skip it.
-    if (profile?.phone && profile.sms_consent && !profile.review_sms_sent_at && !profile.google_review_at) {
+    if (profile?.phone && profile.sms_consent && profile.sms_promos && !profile.review_sms_sent_at && !profile.google_review_at) {
       // Claim first: only the run that flips the column sends, so two
       // overlapping bookings can't double-text the same person.
       const { data: claimed } = await serviceClient

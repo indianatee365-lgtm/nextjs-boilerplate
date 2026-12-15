@@ -52,10 +52,10 @@ export async function GET(request: NextRequest) {
   let failed = 0
   for (const id of ids) {
     if (founders.has(id) || sent.has(id)) continue
-    const { data: prof } = await db.from("profiles").select("first_name, phone, sms_consent").eq("id", id).maybeSingle()
-    const p = prof as { first_name: string; phone: string | null; sms_consent: boolean } | null
+    const { data: prof } = await db.from("profiles").select("first_name, phone, sms_consent, sms_promos").eq("id", id).maybeSingle()
+    const p = prof as { first_name: string; phone: string | null; sms_consent: boolean; sms_promos: boolean } | null
     if (!p?.first_name) continue
-    const sms = Boolean(p.phone && p.sms_consent)
+    const sms = Boolean(p.phone && p.sms_consent && p.sms_promos)
     let email: string | null = null
     if (!sms) {
       const { data: au } = await db.auth.admin.getUserById(id)

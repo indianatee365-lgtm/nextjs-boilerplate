@@ -1573,6 +1573,7 @@ export type Database = {
           veteran_verification_source: string | null
           role: string
           sms_consent: boolean
+          sms_promos: boolean
           review_sms_sent_at: string | null
           google_review_at: string | null
           mess_reminder_pending_at: string | null
@@ -1600,6 +1601,7 @@ export type Database = {
           veteran_verification_source?: string | null
           role?: string
           sms_consent?: boolean
+          sms_promos?: boolean
           review_sms_sent_at?: string | null
           google_review_at?: string | null
           mess_reminder_pending_at?: string | null
@@ -1627,6 +1629,7 @@ export type Database = {
           veteran_verification_source?: string | null
           role?: string
           sms_consent?: boolean
+          sms_promos?: boolean
           review_sms_sent_at?: string | null
           google_review_at?: string | null
           mess_reminder_pending_at?: string | null

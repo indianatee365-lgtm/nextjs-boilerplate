@@ -33,6 +33,8 @@ export async function updateProfile({
     last_name: lastName.trim(),
     phone: normalizedPhone,
     sms_consent: normalizedPhone ? smsConsent : false,
+    // The toggle label mentions offers, so it sets promo consent too (2026-12-15).
+    sms_promos: normalizedPhone ? smsConsent : false,
   }).eq("id", user.id)
 
   if (error) return { error: error.message }

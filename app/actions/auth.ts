@@ -100,7 +100,7 @@ export async function signup(
 
   if (userId) {
     const svcClient = await createServiceClient()
-    await svcClient.from("profiles").update({ sms_consent: formData.get("smsConsent") === "on" }).eq("id", userId)
+    await svcClient.from("profiles").update({ sms_consent: formData.get("smsConsent") === "on", sms_promos: formData.get("smsConsent") === "on" }).eq("id", userId)
   }
 
   if (isMinor && userId && parentEmail) {

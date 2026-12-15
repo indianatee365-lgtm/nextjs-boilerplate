@@ -39,8 +39,8 @@ export async function GET(request: NextRequest) {
 
   const previewTo = q.get("preview")
   if (previewTo) {
-    const { data: admin } = await db.from("profiles").select("first_name, phone, sms_consent, role").eq("id", previewTo).maybeSingle()
-    const a = admin as { first_name: string; phone: string | null; sms_consent: boolean; role: string } | null
+    const { data: admin } = await db.from("profiles").select("first_name, phone, sms_consent, sms_promos, role").eq("id", previewTo).maybeSingle()
+    const a = admin as { first_name: string; phone: string | null; sms_consent: boolean; sms_promos: boolean; role: string } | null
     if (!a || a.role !== "admin") return NextResponse.json({ error: "Preview goes to admin accounts only" }, { status: 400 })
     const { data: { user } } = await db.auth.admin.getUserById(previewTo)
     await Promise.all([
@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
         paragraphs: paragraphs(), ctaText: "See the league and sign up", ctaUrl: "https://tee365.org/league",
         kind: "founder-message-preview",
       }) : Promise.resolve(),
-      a.phone && a.sms_consent ? sendLeagueFoundersNotice({ to: a.phone, firstName: a.first_name }) : Promise.resolve(),
+      a.phone && a.sms_consent && a.sms_promos ? sendLeagueFoundersNotice({ to: a.phone, firstName: a.first_name }) : Promise.resolve(),
     ])
     await logEvent(db, "league-founders-announcement-preview", `to=${previewTo}`)
     return NextResponse.json({ preview: true })
@@ -67,12 +67,12 @@ export async function GET(request: NextRequest) {
   const limit = Math.min(10, Math.max(1, Number(q.get("limit") ?? 10) || 10))
 
   const { data: founders } = await db
-    .from("memberships").select("user_id, profiles(first_name, phone, sms_consent)")
+    .from("memberships").select("user_id, profiles(first_name, phone, sms_consent, sms_promos)")
     .eq("plan_type", "founder").eq("status", "active")
   const { data: alreadySent } = await db.from("admin_logs").select("detail").eq("event", EVENT)
   const sentIds = new Set(((alreadySent ?? []) as { detail: string | null }[])
     .map((r) => /user=([a-f0-9-]+)/.exec(r.detail ?? "")?.[1]).filter(Boolean))
-  const all = ((founders ?? []) as { user_id: string; profiles: { first_name: string; phone: string | null; sms_consent: boolean } | null }[])
+  const all = ((founders ?? []) as { user_id: string; profiles: { first_name: string; phone: string | null; sms_consent: boolean; sms_promos: boolean } | null }[])
     .filter((f) => f.user_id && !sentIds.has(f.user_id))
   const batch = all.slice(0, limit)
 
@@ -83,7 +83,7 @@ export async function GET(request: NextRequest) {
     const p = f.profiles
     const { data: { user } } = await db.auth.admin.getUserById(f.user_id)
     const email = user?.email ?? null
-    const sms = Boolean(p?.phone && p.sms_consent)
+    const sms = Boolean(p?.phone && p.sms_consent && p.sms_promos)
     plan.push({ user: f.user_id, name: p?.first_name ?? "?", email: Boolean(email), sms })
     if (!send || !p?.first_name || (!email && !sms)) continue
     await logEvent(db, EVENT, `user=${f.user_id}`)
