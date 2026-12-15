@@ -47,6 +47,10 @@
     {
       "path": "/api/cron/due-checks",
       "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/cron/rollover-reminders",
+      "schedule": "0 15 * * *"
     }
   ]
 }

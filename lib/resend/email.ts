@@ -1157,6 +1157,50 @@ export async function sendGiveawayMembershipEmail({
   })
 }
 
+// Sent about 7 days before a free (giveaway) membership rolls into paid.
+// Added 2026-12-15 so nobody is charged for a free month or year without a
+// heads-up close to the date (the welcome email alone can be a year old).
+export async function sendGiveawayRolloverReminderEmail({
+  to, firstName, planName, priceMonthly, rolloverDate,
+}: {
+  to: string
+  firstName: string
+  planName: string
+  priceMonthly: number
+  rolloverDate: string
+}) {
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
+<body style="margin:0;padding:0;background:#f4f4f4;font-family:Arial,Helvetica,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px;">
+<table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#111;border-radius:8px;overflow:hidden;">
+<tr><td style="background:#111;padding:28px 32px;text-align:center;border-bottom:1px solid #222;">
+<p style="margin:0;font-size:22px;font-weight:700;color:#4ade80;letter-spacing:1px;">TEE365</p>
+</td></tr>
+<tr><td style="padding:36px 32px;">
+<h1 style="margin:0 0 12px;font-size:24px;color:#fff;">Your free ${planName} membership ends soon, ${firstName}</h1>
+<p style="margin:0 0 16px;color:#a3a3a3;font-size:15px;line-height:1.6;">A heads-up before anything changes: your free period ends on ${rolloverDate}.</p>
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#1a1a1a;border-radius:8px;margin-bottom:24px;"><tr><td style="padding:18px 20px;">
+<p style="margin:0 0 6px;color:#a3a3a3;font-size:13px;">Starting ${rolloverDate}</p>
+<p style="margin:0;color:#fff;font-size:15px;font-weight:700;">$${priceMonthly.toFixed(2)}/month</p>
+<p style="margin:8px 0 0;color:#a3a3a3;font-size:13px;line-height:1.6;">If there's a card on file, it will be billed on that date. No card on file? Add one from your account page to keep your membership.</p>
+</td></tr></table>
+<table cellpadding="0" cellspacing="0"><tr><td style="border-radius:6px;background:#4ade80;">
+<a href="https://tee365.org/account" style="display:inline-block;padding:12px 28px;font-size:14px;font-weight:700;color:#111;text-decoration:none;">Manage your membership</a>
+</td></tr></table>
+<p style="margin:24px 0 0;color:#a3a3a3;font-size:15px;line-height:1.6;">Don't want to continue? Cancel from your account page before ${rolloverDate} and you won't be charged. Questions? Just reply to this email.</p>
+</td></tr>
+<tr><td style="padding:20px 32px;border-top:1px solid #222;text-align:center;">
+<p style="margin:0;color:#525252;font-size:12px;line-height:1.8;">Questions? <a href="mailto:info@tee365.org" style="color:#4ade80;text-decoration:none;">info@tee365.org</a><br>Tee365 &middot; 4615 Grape Rd, Mishawaka, IN 46545</p>
+</td></tr></table></td></tr></table></body></html>`
+  await sendResendEmail({
+    to,
+    from: "Tee365 <bookings@tee365.org>",
+    subject: `Your free ${planName} membership ends ${rolloverDate} - $${priceMonthly.toFixed(2)}/mo after that`,
+    html,
+    kind: "membership-giveaway-rollover-reminder",
+  })
+}
+
 export async function sendSmsOptOutConfirmationEmail({
   to, firstName,
 }: {

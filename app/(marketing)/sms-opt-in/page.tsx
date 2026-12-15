@@ -10,7 +10,7 @@ export default function SmsOptInPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-16">
       <h1 className="text-3xl font-bold text-white mb-2">SMS Opt-In Policy</h1>
-      <p className="text-sm text-neutral-500 mb-10">Last updated: May 15, 2026</p>
+      <p className="text-sm text-neutral-500 mb-10">Last updated: December 15, 2026</p>
 
       <div className="prose prose-invert prose-sm max-w-none space-y-8 text-neutral-300">
 
@@ -19,17 +19,17 @@ export default function SmsOptInPage() {
           <p>
             When creating an account at{" "}
             <a href="https://tee365.org/signup" className="text-brand hover:underline">tee365.org/signup</a>,
-            customers provide their phone number and may optionally check an SMS consent checkbox. Without
+            customers choose whether to get texts. Choosing &quot;I&apos;m in&quot; shows a phone number field; choosing &quot;Email is fine&quot; means no texts. Without
             SMS consent, access codes are available in the account dashboard and booking confirmations are
             sent by email.
           </p>
-          <p className="mt-3">The optional checkbox reads verbatim:</p>
+          <p className="mt-3">The optional choice reads verbatim:</p>
           <blockquote className="mt-3 border-l-4 border-brand/50 pl-4 py-2 bg-white/5 rounded-r-lg text-neutral-200 italic">
-            "I agree to receive SMS messages from Tee365, including booking confirmations, access codes,
-            and occasional promotions, sale alerts, and updates. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for info."
+            &quot;Get your access code by text. Your code arrives 15 minutes before you play, plus the occasional
+            exclusive offer.&quot; [I&apos;m in] [Email is fine] ... &quot;Msg &amp; data rates may apply. Reply STOP anytime.&quot;
           </blockquote>
           <p className="mt-3">
-            Consent status is recorded at the time of account creation and linked to the customer's phone number.
+            Consent status is recorded at the time of account creation and linked to the customer&apos;s phone number.
           </p>
         </section>
 
@@ -46,7 +46,7 @@ export default function SmsOptInPage() {
 
         <section>
           <h2 className="text-lg font-semibold text-white mb-2">3. Message Types &amp; Frequency</h2>
-          <p>Tee365 sends two types of SMS messages:</p>
+          <p>Tee365 sends these SMS messages:</p>
           <ul className="list-disc pl-5 mt-2 space-y-2">
             <li>
               <strong className="text-white">Booking confirmation</strong>: sent immediately after a booking is
@@ -56,6 +56,10 @@ export default function SmsOptInPage() {
             <li>
               <strong className="text-white">Access code reminder</strong>: sent approximately 10–20 minutes
               before a booked session begins. Contains the unique numeric access code required to enter the facility.
+            </li>
+            <li>
+              <strong className="text-white">Occasional offers and announcements</strong>: for example a new league
+              opening or a sale.
             </li>
           </ul>
           <p className="mt-3">
