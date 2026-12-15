@@ -43,6 +43,10 @@
     {
       "path": "/api/cron/watchdog",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/due-checks",
+      "schedule": "0 14 * * *"
     }
   ]
 }

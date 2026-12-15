@@ -40,6 +40,24 @@ const MEMBERS = {
   ],
 }
 
+// If the members email goes out late (after public signup has opened), "before
+// it opens to everyone" would be false. Winter 2027 members email was missed on
+// its day (12/11) and sent 12/15, which is why this exists.
+const MEMBERS_LATE = {
+  subject: "Thursday Night League signup is open",
+  heading: "Signup is open",
+  paragraphs: [
+    `The Thursday Night League starts ${weekdayDay(firstNight)}, and signup is open now. Teams are first come, first served.`,
+    ...MEMBERS.paragraphs.slice(1),
+  ],
+}
+
+// Promo texts are OFF unless the call says sms=1 (2026-12-15). Customers agreed
+// to booking texts only; promo texts wait for a separate promo opt-in.
+function textsAllowed(q: URLSearchParams): boolean {
+  return q.get("sms") === "1"
+}
+
 const PUBLIC_SUBJECT = "The Thursday Night League is open"
 const PUBLIC_BODY = `Hi {{firstName}},
 
@@ -75,6 +93,10 @@ export async function GET(request: NextRequest) {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const db: any = await createServiceClient()
+  const textsOn = textsAllowed(q)
+  const { data: leagueRow } = await db.from("leagues").select("public_opens_at").eq("slug", "thursday-night").maybeSingle()
+  const publicOpensAt = (leagueRow as { public_opens_at: string | null } | null)?.public_opens_at
+  const membersCopy = publicOpensAt && Date.now() >= new Date(publicOpensAt).getTime() ? MEMBERS_LATE : MEMBERS
 
   // ---- preview to one admin ----
   const previewTo = q.get("preview")
@@ -84,11 +106,11 @@ export async function GET(request: NextRequest) {
     if (!a || a.role !== "admin") return NextResponse.json({ error: "Preview goes to admin accounts only" }, { status: 400 })
     const { data: { user } } = await db.auth.admin.getUserById(previewTo)
     if (audience === "members") {
-      if (user?.email) await sendFounderMessage({ to: user.email, firstName: a.first_name, subject: `[Preview] ${MEMBERS.subject}`, heading: MEMBERS.heading, paragraphs: MEMBERS.paragraphs, ctaText: "See the league and sign up", ctaUrl: LEAGUE_URL, kind: "founder-message-preview" })
-      if (a.phone && a.sms_consent) await sendLeagueMembersNotice({ to: a.phone, firstName: a.first_name })
+      if (user?.email) await sendFounderMessage({ to: user.email, firstName: a.first_name, subject: `[Preview] ${membersCopy.subject}`, heading: membersCopy.heading, paragraphs: membersCopy.paragraphs, ctaText: "See the league and sign up", ctaUrl: LEAGUE_URL, kind: "founder-message-preview" })
+      if (textsOn && a.phone && a.sms_consent) await sendLeagueMembersNotice({ to: a.phone, firstName: a.first_name })
     } else {
       if (user?.email) await sendCampaignTest({ to: user.email, subject: `[Preview] ${PUBLIC_SUBJECT}`, body: PUBLIC_BODY, firstName: a.first_name })
-      if (a.phone && a.sms_consent) await sendLeaguePublicNotice({ to: a.phone })
+      if (textsOn && a.phone && a.sms_consent) await sendLeaguePublicNotice({ to: a.phone })
     }
     await logEvent(db, `league-${audience}-announcement-preview`, `to=${previewTo}`)
     return NextResponse.json({ preview: true, audience })
@@ -146,7 +168,7 @@ export async function GET(request: NextRequest) {
   }
   const [emailed, texted] = await Promise.all([done(cfg.emailEvent), done(cfg.smsEvent)])
   const emailQueue = people.filter((p) => p.email && !emailed.has(p.userId))
-  const smsQueue = people.filter((p) => p.sms && !texted.has(p.userId))
+  const smsQueue = people.filter((p) => textsOn && p.sms && !texted.has(p.userId))
   const emailBatch = emailQueue.slice(0, audience === "members" ? 10 : 100)
   const smsBatch = smsQueue.slice(0, 10)
 
@@ -161,7 +183,7 @@ export async function GET(request: NextRequest) {
     if (audience === "members") {
       for (const p of emailBatch) {
         try {
-          await sendFounderMessage({ to: p.email!, firstName: p.firstName ?? "there", subject: MEMBERS.subject, heading: MEMBERS.heading, paragraphs: MEMBERS.paragraphs, ctaText: "See the league and sign up", ctaUrl: LEAGUE_URL })
+          await sendFounderMessage({ to: p.email!, firstName: p.firstName ?? "there", subject: membersCopy.subject, heading: membersCopy.heading, paragraphs: membersCopy.paragraphs, ctaText: "See the league and sign up", ctaUrl: LEAGUE_URL })
           emailsSent++
         } catch (e) {
           failed++
