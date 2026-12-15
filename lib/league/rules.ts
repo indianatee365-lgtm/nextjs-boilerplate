@@ -105,7 +105,7 @@ export const RULES: RuleSection[] = [
     title: "Handicaps",
     rules: [
       "Starting handicap: you give it at signup. Your 9-hole number is half your 18-hole handicap. No official handicap? Tell us your typical 18-hole score and we'll work it out. The commissioner can adjust any starting handicap.",
-      "From week 3, your league handicap comes from your own league scores: 90% of the average of your best 2 of your last 4 rounds, measured against par.",
+      "From week 3, your league handicap comes from your own league scores: 90% of the average of your best 2 of your last 4 rounds, measured against par. Until you have 2 rounds of your own (a missed night or a sub playing for you doesn't count), you keep your starting handicap.",
       "Max score on any hole is net double bogey: par + 2, plus the stroke you get on that hole from your handicap. It applies to everything: match points, team totals, the low gross prize and handicaps. Pick up when you reach it. Your score card shows your max under every hole.",
       "Your league handicap can't rise more than 3 strokes above your starting handicap without the commissioner's OK. That, and best-2-of-4, is what stops sandbagging.",
       "Strokes in a match: the higher handicap player gets the difference, one stroke per hole on the hardest holes, using the course's hole handicaps from the GSPro scorecard.",

@@ -4,6 +4,8 @@ import Link from "next/link"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import Stripe from "stripe"
 import { LEAGUE_SLUG } from "@/lib/league"
+import { leagueHandicap, loadCountingRounds } from "@/lib/league/handicaps"
+import { easternDateKey } from "@/lib/time/eastern"
 import { logFailure, notifyOwner } from "@/lib/observability/notify"
 
 export const dynamic = "force-dynamic"
@@ -72,6 +74,25 @@ export default async function LeagueWeeksPage() {
   const { data: weeks } = await service.from("league_weeks").select("*").eq("league_id", (league as { id: string }).id).order("week_no")
   type Week = { id: string; week_no: number; play_date: string; kind: string; course: string; nine: string; holes: { par: number | null; hcp: number | null }[]; cancelled: boolean }
 
+  // Handicaps for the next league night (or the last one once the season is over).
+  const leagueId = (league as { id: string }).id
+  const today = easternDateKey(new Date())
+  const real = ((weeks ?? []) as Week[]).filter((w) => w.week_no >= 1)
+  const nextWeek = real.find((w) => !w.cancelled && w.play_date >= today) ?? real[real.length - 1]
+  const [{ data: parts }, { data: teams }, counted] = await Promise.all([
+    service.from("league_participants").select("user_id, team_id, ab, starting_handicap, profiles!league_participants_user_id_fkey(first_name, last_name)").eq("league_id", leagueId).not("team_id", "is", null),
+    service.from("league_teams").select("id, name, tee_time").eq("league_id", leagueId).eq("status", "confirmed"),
+    loadCountingRounds(service, leagueId),
+  ])
+  const teamById = new Map(((teams ?? []) as { id: string; name: string; tee_time: string }[]).map((t) => [t.id, t]))
+  type HP = { user_id: string; team_id: string; ab: string | null; starting_handicap: number | null; profiles: { first_name: string; last_name: string } | null }
+  const hcpRows = ((parts ?? []) as HP[]).filter((p) => teamById.has(p.team_id)).map((p) => ({
+    name: p.profiles ? `${p.profiles.first_name} ${p.profiles.last_name}`.trim() : "Player",
+    team: teamById.get(p.team_id)!,
+    ab: p.ab,
+    h: leagueHandicap(Number(p.starting_handicap ?? 0), nextWeek?.week_no ?? 1, counted.rounds.get(p.user_id) ?? []),
+  })).sort((a, b) => a.team.tee_time.localeCompare(b.team.tee_time) || a.team.name.localeCompare(b.team.name) || (a.ab ?? "Z").localeCompare(b.ab ?? "Z"))
+
   return (
     <main className="mx-auto max-w-5xl px-4 py-10">
       <Link href="/admin/league" className="text-sm text-neutral-400 hover:text-white">&larr; League</Link>
@@ -121,6 +142,36 @@ export default async function LeagueWeeksPage() {
           )
         })}
       </div>
+
+      <section className="mt-10">
+        <h2 className="text-lg font-semibold text-white">Handicaps{nextWeek ? ` for week ${nextWeek.week_no}` : ""}</h2>
+        <p className="mt-1 text-xs text-neutral-400">
+          9-hole numbers. Weeks 1 and 2 use the starting handicap. From week 3: 90% of the best 2 of the last 4 counting rounds against par, capped at starting + 3.
+          Under 2 counting rounds keeps the starting handicap. Sub rounds, missed nights and bay-problem rounds don&apos;t count. A/B locks itself once weeks 1 and 2 are confirmed.
+          To change someone, adjust their starting handicap.
+        </p>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-left text-sm text-neutral-300">
+            <thead className="text-xs text-neutral-500">
+              <tr><th className="py-1 pr-3">Player</th><th className="pr-3">Team</th><th className="pr-3">A/B</th><th className="pr-3">Starting</th><th className="pr-3">Plays to</th><th className="pr-3">Rounds</th><th>Best 2 (over par)</th></tr>
+            </thead>
+            <tbody>
+              {hcpRows.map((r, i) => (
+                <tr key={i} className="border-t border-white/5">
+                  <td className="py-1 pr-3 text-white">{r.name}</td>
+                  <td className="pr-3">{r.team.name} <span className="text-neutral-500">{r.team.tee_time.slice(0, 5)}</span></td>
+                  <td className="pr-3">{r.ab ?? "-"}</td>
+                  <td className="pr-3">{r.h.starting}</td>
+                  <td className="pr-3 text-white">{r.h.value}{r.h.source === "starting" ? <span className="text-neutral-500"> (starting)</span> : null}{r.h.raised ? <span className="text-amber-300"> (+3 cap)</span> : null}</td>
+                  <td className="pr-3">{r.h.rounds}</td>
+                  <td>{r.h.used.length ? r.h.used.map((d) => (d > 0 ? `+${d}` : d)).join(", ") : "-"}</td>
+                </tr>
+              ))}
+              {!hcpRows.length && <tr><td colSpan={7} className="py-2 text-neutral-500">No confirmed teams yet.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </main>
   )
 }

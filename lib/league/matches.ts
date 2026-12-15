@@ -1,6 +1,7 @@
 import { easternDateKey } from "@/lib/time/eastern"
 import { LEAGUE_SLUG } from "@/lib/league"
 import { holeMaxes, learningWeekPoints, matchWeekPoints, teamGross, type Hole, type PlayerCard, type TeamCard } from "@/lib/league/points"
+import { handicapsForWeek } from "@/lib/league/handicaps"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type SupabaseClient = any
@@ -27,13 +28,13 @@ export interface MatchView {
 }
 
 /**
- * The 9-hole handicap a player plays to this week. Phase 2B uses the starting
- * handicap from signup; phase 2C replaces this with the league handicap
- * (90% of the best 2 of the last 4 rounds, capped at start + 3).
+ * The 9-hole handicap each player plays to in week `weekNo`: starting
+ * handicap in the learning weeks, league handicap from week 3
+ * (lib/league/handicaps.ts).
  */
-export async function playerHandicaps(db: SupabaseClient, leagueId: string, userIds: string[]): Promise<Map<string, number>> {
-  const { data } = await db.from("league_participants").select("user_id, starting_handicap").eq("league_id", leagueId).in("user_id", userIds)
-  return new Map(((data ?? []) as { user_id: string; starting_handicap: number | null }[]).map((r) => [r.user_id, Number(r.starting_handicap ?? 0)]))
+export async function playerHandicaps(db: SupabaseClient, leagueId: string, userIds: string[], weekNo: number): Promise<Map<string, number>> {
+  const hcp = await handicapsForWeek(db, leagueId, userIds, weekNo)
+  return new Map([...hcp].map(([u, h]) => [u, h.value]))
 }
 
 async function loadTeam(db: SupabaseClient, leagueId: string, teamId: string, hcp: Map<string, number>): Promise<MatchTeam> {
@@ -60,13 +61,19 @@ export async function loadMatch(db: SupabaseClient, matchId: string): Promise<Ma
   const w = m.league_weeks as { id: string; week_no: number; play_date: string; kind: MatchView["week"]["kind"]; course: string; nine: string; holes: Hole[]; cancelled: boolean }
   const { data: parts } = await db.from("league_participants").select("user_id").eq("league_id", m.league_id)
     .in("team_id", [m.home_team_id, m.away_team_id].filter(Boolean))
-  const hcp = await playerHandicaps(db, m.league_id, ((parts ?? []) as { user_id: string }[]).map((p) => p.user_id))
+  const { data: res } = await db.from("league_results").select("*").eq("match_id", matchId).maybeSingle()
+  // A scored match keeps the handicaps it was scored with, so a later edit or
+  // re-confirm can't shift them.
+  const stored = (res?.handicaps ?? null) as Record<string, number> | null
+  const ids = ((parts ?? []) as { user_id: string }[]).map((p) => p.user_id)
+  const hcp = stored && ids.every((u) => u in stored)
+    ? new Map(ids.map((u) => [u, Number(stored[u])]))
+    : await playerHandicaps(db, m.league_id, ids, w.week_no)
   const [home, away] = await Promise.all([
     loadTeam(db, m.league_id, m.home_team_id, hcp),
     m.away_team_id ? loadTeam(db, m.league_id, m.away_team_id, hcp) : Promise.resolve(null),
   ])
   const { data: cards } = await db.from("league_scorecards").select("user_id, strokes, sub_name").eq("match_id", matchId)
-  const { data: res } = await db.from("league_results").select("*").eq("match_id", matchId).maybeSingle()
   return {
     matchId,
     week: { id: w.id, weekNo: w.week_no, playDate: w.play_date, kind: w.kind, course: w.course, nine: w.nine, holes: w.holes ?? [], cancelled: w.cancelled },

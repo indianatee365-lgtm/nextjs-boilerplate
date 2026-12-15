@@ -1,4 +1,4 @@
-import { SEASON, finaleWeek, firstNight } from "@/lib/league/season"
+import { SEASON, finaleWeek, firstNight, LEARNING_WEEKS } from "@/lib/league/season"
 import { addDaysToDateKey, easternDateKey } from "@/lib/time/eastern"
 
 /**
@@ -94,6 +94,18 @@ const leagueMilestones: DueCheck = async (db, now) => {
     if (today >= addDaysToDateKey(w.play_date, -7) && filled < 9) {
       out.push({ id: `league-scorecard-${w.id}`, message: `League week ${w.week_no} (${short(w.play_date)}) scorecard: par + hole handicap entered for ${filled}/9 holes. Scoring needs all 9. Enter them on /admin/league/weeks.` })
     }
+  }
+
+  // A/B locks itself (hourly autoconfirm cron) once the learning weeks are
+  // confirmed. If the first match week is a day out and a team still has no
+  // A/B, something is stuck (an unconfirmed or disputed result).
+  const firstMatch = ws.find((w) => w.week_no === LEARNING_WEEKS + 1)
+  if (firstMatch && !firstMatch.cancelled && today >= addDaysToDateKey(firstMatch.play_date, -1) && today <= firstMatch.play_date) {
+    const { data: teams } = await db.from("league_teams").select("id").eq("league_id", league.id).eq("status", "confirmed")
+    const { data: parts } = await db.from("league_participants").select("team_id, ab").eq("league_id", league.id)
+    const ids = new Set(((teams ?? []) as { id: string }[]).map((t) => t.id))
+    const missing = new Set(((parts ?? []) as { team_id: string | null; ab: string | null }[]).filter((p) => p.team_id && ids.has(p.team_id) && !p.ab).map((p) => p.team_id))
+    if (missing.size) out.push({ id: `league-ab-${SEASON.key}`, message: `League week ${firstMatch.week_no} (${short(firstMatch.play_date)}) starts A/B matches but ${missing.size} team${missing.size === 1 ? " has" : "s have"} no A/B yet. Usually a week 1-2 score card not confirmed: check /admin/league/weeks.` })
   }
 
   const fin = ws.find((w) => w.kind === "finale")
