@@ -1,5 +1,4 @@
 import { addDaysToDateKey, easternDateKey } from "@/lib/time/eastern"
-import { MULLIGAN_TEXT_LINE } from "@/lib/league/rules"
 import { LEAGUE_SLUG, teeTimeLabel } from "@/lib/league"
 import { getStandings } from "@/lib/league/standings"
 import { logEvent, logFailure, notifyOwner } from "@/lib/observability/notify"
@@ -67,11 +66,11 @@ export function beforeText(m: Match, side: "home" | "away", firstName: string, s
   if (!them) {
     return `Hi ${firstName}, no match for ${me.name} ${when} (${dayLabel(m.week.play_date)}): you have a bye this week, worth half the points on offer. See you the week after.${SIGN}`
   }
-  return `Hi ${firstName}, league ${when} (${dayLabel(m.week.play_date)}): ${teeTimeLabel(m.teeTime)}${m.bay ? `, Bay ${m.bay}` : ""}. ${me.name} vs ${them.name} (${names(them)}). Course: ${m.week.course}${nineLabel(m.week.nine)}. ${format(m.week)} Please arrive 15 minutes early. ${doorLine(m.doorPin)} Score card: ${PLAY}${m.week.week_no <= 1 ? `\n${MULLIGAN_TEXT_LINE}` : ""}${SIGN}`
+  return `Hi ${firstName}, league ${when} (${dayLabel(m.week.play_date)}): ${teeTimeLabel(m.teeTime)}${m.bay ? `, Bay ${m.bay}` : ""}. ${me.name} vs ${them.name} (${names(them)}). Course: ${m.week.course}${nineLabel(m.week.nine)}. ${format(m.week)} Please arrive 15 minutes early. ${doorLine(m.doorPin)} Score card: ${PLAY}${SIGN}`
 }
 
 export function cardText(m: Match, firstName: string): string {
-  return `Hi ${firstName}, ${m.doorPin ? `door code tonight: ${m.doorPin}. ` : ""}Score card for ${m.home.name} vs ${m.away!.name}: ${PLAY}\nMax on any hole is net double bogey, shown under each box: pick up when you hit it. One player enters everyone's scores as you play, hole by hole (it saves itself), and submits at the end; the other team confirms.${m.week.week_no <= 1 ? ` ${MULLIGAN_TEXT_LINE}` : ""} Good luck!${SIGN}`
+  return `Hi ${firstName}, ${m.doorPin ? `door code tonight: ${m.doorPin}. ` : ""}Score card for ${m.home.name} vs ${m.away!.name}: ${PLAY}\nMax on any hole is net double bogey, shown under each box: pick up when you hit it. One player enters everyone's scores as you play, hole by hole (it saves itself), and submits at the end; the other team confirms. Good luck!${SIGN}`
 }
 
 export function nudgeText(m: Match, firstName: string): string {

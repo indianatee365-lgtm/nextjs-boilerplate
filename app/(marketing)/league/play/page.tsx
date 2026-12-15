@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { MULLIGAN_RULES, SIM_SETTINGS } from "@/lib/league/rules"
+import Image from "next/image"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
@@ -81,22 +82,40 @@ export default async function LeaguePlayPage({ searchParams }: { searchParams: P
       {/* The score card is the bay card (no printed card, Jerrod 2026-12-15). */}
       <details open={!view.result} className="mt-5 rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-neutral-300">
         <summary className="cursor-pointer font-semibold text-white">Before you tee off: set up the bay</summary>
-        <ol className="mt-3 list-decimal space-y-1.5 pl-5">
-          <li>In GSPro choose <strong>Local Match</strong>.</li>
-          <li><strong>Players</strong>: add <strong>Home A</strong>, <strong>Home B</strong>, <strong>Away A</strong>, <strong>Away B</strong> ({view.home.name} is Home{view.away ? `, ${view.away.name} is Away` : ""}). Forward-tee players change their own tee under their name.</li>
-          <li><strong>Course</strong>: {view.week.course}, {view.week.nine}.</li>
-          <li><strong>Settings</strong>: set every one below, then start the round.</li>
+        <p className="mt-2 text-xs text-neutral-400">About 2 minutes. Red boxes are what to change; yellow depends on the course or the step.</p>
+        <ol className="mt-3 list-decimal space-y-5 pl-5">
+          <li>
+            On the bay screen, tap <strong>PLAY</strong>.
+            <Image src="/league/setup/1-play.jpg" alt="GSPro main menu with PLAY highlighted" width={1600} height={900} className="mt-2 rounded-lg border border-white/10" />
+          </li>
+          <li>
+            Search <strong>{view.week.course}</strong> and tap <strong>Play</strong> under it.
+            <Image src="/league/setup/2-course.jpg" alt="Course search with the search box and Play button highlighted" width={1600} height={900} className="mt-2 rounded-lg border border-white/10" />
+          </li>
+          <li>
+            <strong>PLAYERS</strong> tab: tap <strong>CREATE NEW PLAYER</strong>, type a first name, pick right or left handed, then <strong>Add Player</strong>. Do it for all four of you.
+            A name already there that isn&apos;t one of you: remove it with the X on its card. Forward-tee players set <strong>Tee</strong> under their own name.
+            <Image src="/league/setup/3-players.jpg" alt="Players tab with Create New Player and the Add Player box highlighted" width={1600} height={900} className="mt-2 rounded-lg border border-white/10" />
+          </li>
+          <li>
+            <strong>MATCH</strong> tab: make it look like this. Change the red boxes; pick the <strong>Tee Box</strong> closest to 6,300 yards. Leave everything else.
+            <Image src="/league/setup/4-match.jpg" alt="Match tab with the league settings: Gimme 8, Mulligans ON, Concede Triple Bogey with Auto, firmness Medium, Stimp 11, Wind Calm, Putting Auto Aim off" width={1600} height={900} className="mt-2 rounded-lg border border-white/10" />
+            <table className="mt-3 w-full text-xs">
+              <tbody>
+                {SIM_SETTINGS.map(([k, v]) => (
+                  <tr key={k} className="border-t border-white/10">
+                    <td className="w-36 py-1.5 pr-3 font-semibold align-top text-white">{k}</td>
+                    <td className="py-1.5">{v}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </li>
+          <li>
+            <strong>HOLES</strong> tab: tonight is the <strong>{view.week.nine}</strong>. Untick <strong>{view.week.nine === "Back 9" ? "FRONT" : "BACK"}</strong>, then tap the blue <strong>PLAY</strong> button.
+            {view.week.nine !== "Back 9" && <Image src="/league/setup/5-holes.jpg" alt="Holes tab with BACK unticked and the Play button highlighted" width={1600} height={900} className="mt-2 rounded-lg border border-white/10" />}
+          </li>
         </ol>
-        <table className="mt-3 w-full text-xs">
-          <tbody>
-            {SIM_SETTINGS.map(([k, v]) => (
-              <tr key={k} className="border-t border-white/10">
-                <td className="w-32 py-1.5 pr-3 font-semibold align-top text-white">{k}</td>
-                <td className="py-1.5">{v}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
         <div className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
           <p className="font-semibold text-amber-200">Mulligans</p>
           <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs text-amber-100">

@@ -34,22 +34,25 @@ export const COURSE_SCHEDULE: CourseNight[] = [
   { date: "2027-02-25", course: "Pebble Beach", nine: "Front 9", note: "Finale. The marquee course." },
 ]
 
-// Every bay, every league night. Drafted from published simulator league
-// rules (Chesapeake Golf's sim league, GSPro's own options) and set toward
-// the forgiving end, because this is a weeknight league, not a tour event.
+// Every bay, every league night. Labels are GSPro 4.2.3's own (Round Settings > Match), read
+// off Bay 4 on 2026-12-15. GSPro does not keep these between rounds, so
+// players set them every week. Realism is left alone: it sticks to the bay
+// and would carry over to regular customers.
 export const SIM_SETTINGS: [string, string][] = [
-  ["Gimmes", "Auto-putt inside 8 feet (counts as one putt). Putt everything outside 8 feet."],
-  ["Green speed", "Stimp 11"],
-  ["Greens and fairways", "Medium firm"],
-  ["Pin positions", "Medium"],
-  ["Wind", "Calm (0 to 5 mph)"],
-  ["Mulligans", "On, for simulator mistakes only, never for a bad swing (see Mulligans)."],
-  ["Tees", "Everyone plays the same tees, except players who chose forward tees at signup."],
+  ["Gimme / Auto Putt", "8 (auto-putt inside 8 feet, counts as one putt)"],
+  ["Mulligans", "ON, for simulator mistakes only, never for a bad swing (see Mulligans)"],
+  ["Concede", "TRIPLE BOGEY, with Auto ticked (the score card still caps you at net double bogey)"],
+  ["Tee Box", "The tee closest to 6,300 yards. Forward-tee players: closest to 5,200 yards, set under their own name."],
+  ["Green and Fairway Firmness", "Medium"],
+  ["Stimp", "11"],
+  ["Wind", "CALM"],
+  ["Putting Auto Aim", "Off (Putting Assist, Breakline Indicator and Handicap Scoring off too)"],
+  ["Everything else", "Leave it as the bay shows it (Stroke Play, Thursday pins, Course Type, Realism)."],
 ]
 
 /**
  * The mulligan box: on the score card (which is the bay card, Jerrod
- * 2026-12-15: no printed card), the rules page and the week 1 texts. A GSPro
+ * 2026-12-15: no printed card) and the rules page. A GSPro
  * re-hit adds a stroke; a mulligan doesn't, so the copy never says "re-hit".
  */
 export const MULLIGAN_RULES: string[] = [
@@ -60,9 +63,6 @@ export const MULLIGAN_RULES: string[] = [
   "Glitch (ball through the ground, stuck, an impossible result): take a mulligan. If the simulator won't let you, replay the hole from the tee.",
   "Think one was taken unfairly? Dispute the score card when you confirm, and the commissioner decides.",
 ]
-
-/** One line for the week 1 texts. */
-export const MULLIGAN_TEXT_LINE = "Before you tee off, read Mulligans on your score card: simulator mistakes only, and a misread needs the other team's OK."
 
 export interface RuleSection {
   title: string
