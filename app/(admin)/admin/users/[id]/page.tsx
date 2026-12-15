@@ -9,6 +9,7 @@ import BanCustomerPanel from "./BanCustomerPanel"
 import VeteranToggle from "./VeteranToggle"
 import DeleteAccountPanel from "./DeleteAccountPanel"
 import GrantHoursForm from "./GrantHoursForm"
+import CallCustomerButton from "@/components/admin/CallCustomerButton"
 import { VETERAN_DISCOUNT_PERCENT } from "@/lib/pricing/engine"
 import { computeUserValue, type ValueBuckets } from "@/lib/admin/userValue"
 
@@ -126,6 +127,7 @@ export default async function AdminUserDetailPage({
         <Field label="SMS consent" value={t.sms_consent ? "Yes" : "No"} />
         <Field label="Stripe customer" value={t.stripe_customer_id ?? "N/A"} />
       </div>
+      {t.phone && !t.deleted_at && <CallCustomerButton userId={t.id} firstName={t.first_name} />}
 
 
       {/* Customer value: what this person has paid us and what we have given

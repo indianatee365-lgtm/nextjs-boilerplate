@@ -62,8 +62,9 @@ export function formatDuration(minutes: number): string {
   return `${hours % 1 === 0 ? hours : hours.toFixed(1)}hr`
 }
 
-// Jerrod's cell. Every owner alert in the system lands here.
-const OWNER_PHONE = "+15749990622"
+// Jerrod's cell. Every owner alert in the system lands here (and admin
+// click-to-call rings it first).
+export const OWNER_PHONE = "+15749990622"
 
 export async function notifyOwner(msg: string): Promise<void> {
   let ok = false

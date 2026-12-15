@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { ChevronLeft, ChevronRight, X, Lock, CalendarRange, ArrowUpRight, Plus } from "lucide-react"
+import CallCustomerButton from "@/components/admin/CallCustomerButton"
 import { cancelBooking, blockTime, confirmBookingManually, rescheduleBooking, removeBlockedTime, updateBlockedTime, createManualBooking, sendBookingSms, extendBookingComp, setLeftMess } from "./actions"
 import RefundControl from "./RefundControl"
 import { withSenderId } from "@/lib/telnyx/sender-id"
@@ -1192,6 +1193,11 @@ export default function BookingsManager({
                 <div className="flex justify-between">
                   <span className="text-neutral-500">Phone</span>
                   <span className="text-white">{detailBooking.profiles.phone}</span>
+                </div>
+              )}
+              {detailBooking.profiles?.phone && (
+                <div className="flex justify-end">
+                  <CallCustomerButton userId={detailBooking.profiles.id} firstName={detailBooking.profiles.first_name} />
                 </div>
               )}
 
