@@ -43,9 +43,26 @@ export const SIM_SETTINGS: [string, string][] = [
   ["Greens and fairways", "Medium firm"],
   ["Pin positions", "Medium"],
   ["Wind", "Calm (0 to 5 mph)"],
-  ["Mulligans", "On, for simulator errors only: no reads, misreads, glitches and accidental hits (see When the simulator acts up)."],
+  ["Mulligans", "On, for simulator mistakes only, never for a bad swing (see Mulligans)."],
   ["Tees", "Everyone plays the same tees, except players who chose forward tees at signup."],
 ]
+
+/**
+ * The mulligan box: on the score card (which is the bay card, Jerrod
+ * 2026-12-15: no printed card), the rules page and the week 1 texts. A GSPro
+ * re-hit adds a stroke; a mulligan doesn't, so the copy never says "re-hit".
+ */
+export const MULLIGAN_RULES: string[] = [
+  "Mulligans are for simulator mistakes only, never for a bad swing.",
+  "No read (nothing registered): nothing counted, just hit again.",
+  "Accidental hit (a practice swing or a bumped ball registers): take a mulligan and tell the other team.",
+  "Clear misread (a good strike that shows up as something wildly different): take a mulligan only if the other team agrees, before the next shot. Can't agree? The shot stands.",
+  "Glitch (ball through the ground, stuck, an impossible result): take a mulligan. If the simulator won't let you, replay the hole from the tee.",
+  "Think one was taken unfairly? Dispute the score card when you confirm, and the commissioner decides.",
+]
+
+/** One line for the week 1 texts. */
+export const MULLIGAN_TEXT_LINE = "Before you tee off, read Mulligans on your score card: simulator mistakes only, and a misread needs the other team's OK."
 
 export interface RuleSection {
   title: string
@@ -98,7 +115,7 @@ export const RULES: RuleSection[] = [
   {
     title: "On the simulator",
     rules: [
-      "Every bay plays the same course with the same settings on the same night. The settings sheet is below and is checked on every bay before league night.",
+      "Every bay plays the same course with the same settings on the same night. The setup steps and settings are at the top of your score card (tee365.org/league/play) every week.",
       "No practice swings into the screen between competition shots.",
       "Pace: finish inside your two hours. The 7:30 group is waiting on you. Holes not finished in time score as your max (net double bogey), unless a bay problem cost you the time (below).",
     ],
@@ -106,10 +123,8 @@ export const RULES: RuleSection[] = [
   {
     title: "When the simulator acts up",
     rules: [
-      "No read: re-hit, no penalty, every time.",
-      "A practice swing or accidental hit that registers doesn't count. Re-hit.",
-      "Clear misread (a number wildly different from what everyone saw): re-hit, if the other team in your bay agrees. If they don't, the shot stands.",
-      "Glitch (ball through the ground, stuck, an impossible result): re-hit from where your last shot was played. If the simulator won't let you, replay the hole from the tee.",
+      "Mulligans are on in GSPro. A GSPro re-hit adds a stroke; a mulligan doesn't, so use the mulligan for these:",
+      ...MULLIGAN_RULES,
       "Crash or freeze: your scores are safe on the online score card (tee365.org/league/play), which saves after every hole. Press Restart on the bay screen; it's back in about 2 minutes. Start a new round of the same course with the same settings, on the hole you were on, and replay that hole from the tee. Not back within 5 minutes? Call (574) 444-9365.",
       "Lost time: both teams in a match share a bay, so a bay problem costs both teams equally. If it means your group can't finish in time, tell the commissioner. Holes you couldn't play are halved, team totals count only the holes played, and the round doesn't count toward the gross prize or handicaps.",
     ],

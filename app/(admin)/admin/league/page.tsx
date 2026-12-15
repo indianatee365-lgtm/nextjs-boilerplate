@@ -233,7 +233,6 @@ export default async function AdminLeaguePage({ searchParams }: { searchParams: 
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-        <a href="/admin/league/card" className="btn-secondary px-4 py-2 text-sm">Print bay card</a>
         <a href="/admin/league/weeks" className="btn-secondary px-4 py-2 text-sm">Weeks and courses</a>
         {!l.active && (
           <form action={setLeagueReady}>

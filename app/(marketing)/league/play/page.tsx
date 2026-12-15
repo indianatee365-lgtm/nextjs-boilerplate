@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { MULLIGAN_RULES, SIM_SETTINGS } from "@/lib/league/rules"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
@@ -77,6 +78,32 @@ export default async function LeaguePlayPage({ searchParams }: { searchParams: P
           Bay problem: hole{view.unplayed.length > 1 ? "s" : ""} {view.unplayed.map((i) => startHole + i).join(", ")} couldn&apos;t be played. They&apos;re halved, and team totals count only the holes played.
         </p>
       )}
+      {/* The score card is the bay card (no printed card, Jerrod 2026-12-15). */}
+      <details open={!view.result} className="mt-5 rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-neutral-300">
+        <summary className="cursor-pointer font-semibold text-white">Before you tee off: set up the bay</summary>
+        <ol className="mt-3 list-decimal space-y-1.5 pl-5">
+          <li>In GSPro choose <strong>Local Match</strong>.</li>
+          <li><strong>Players</strong>: add <strong>Home A</strong>, <strong>Home B</strong>, <strong>Away A</strong>, <strong>Away B</strong> ({view.home.name} is Home{view.away ? `, ${view.away.name} is Away` : ""}). Forward-tee players change their own tee under their name.</li>
+          <li><strong>Course</strong>: {view.week.course}, {view.week.nine}.</li>
+          <li><strong>Settings</strong>: set every one below, then start the round.</li>
+        </ol>
+        <table className="mt-3 w-full text-xs">
+          <tbody>
+            {SIM_SETTINGS.map(([k, v]) => (
+              <tr key={k} className="border-t border-white/10">
+                <td className="w-32 py-1.5 pr-3 font-semibold align-top text-white">{k}</td>
+                <td className="py-1.5">{v}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
+          <p className="font-semibold text-amber-200">Mulligans</p>
+          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs text-amber-100">
+            {MULLIGAN_RULES.map((r) => <li key={r}>{r}</li>)}
+          </ul>
+        </div>
+      </details>
       {isAdmin && (
         <div className="mt-4">
           <UnplayedHoles matchId={view.matchId} holesLabel={Array.from({ length: 9 }, (_, i) => startHole + i)} initial={view.unplayed} />
