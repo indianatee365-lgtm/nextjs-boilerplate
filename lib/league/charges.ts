@@ -40,6 +40,8 @@ export async function planLeagueCharges(db: SupabaseClient, dateKey: string): Pr
   const { data: week } = await db.from("league_weeks").select("id, week_no, play_date, cancelled")
     .eq("league_id", l.id).eq("play_date", dateKey).maybeSingle()
   if (!week) return { week: null, leagueActive: l.active, rows: [] }
+  // Test night (week 0): nobody is charged, not even its own players.
+  if ((week as { week_no: number }).week_no === 0) return { week: null, leagueActive: l.active, rows: [] }
 
   const { data: parts } = await db.from("league_participants")
     .select("user_id, payer_user_id, team_id, league_teams!inner(status), profiles!league_participants_user_id_fkey(first_name, last_name)")

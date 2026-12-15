@@ -60,7 +60,7 @@ export default async function LeaguePlayPage({ searchParams }: { searchParams: P
   return (
     <main className="mx-auto max-w-2xl px-4 py-10">
       <p className="text-xs font-semibold uppercase tracking-wider text-brand">
-        Week {view.week.weekNo} &middot; {view.week.kind === "learning" ? "Learning week" : view.week.kind === "finale" ? "Finale" : "A/B match play"}
+        {view.week.weekNo === 0 ? "Test night" : `Week ${view.week.weekNo}`} &middot; {view.week.kind === "learning" ? "Learning week" : view.week.kind === "finale" ? "Finale" : "A/B match play"}
       </p>
       <h1 className="mt-1 text-2xl font-semibold text-white">{view.home.name}{view.away ? ` vs ${view.away.name}` : " (bye)"}</h1>
       <p className="mt-1 text-sm text-neutral-400">

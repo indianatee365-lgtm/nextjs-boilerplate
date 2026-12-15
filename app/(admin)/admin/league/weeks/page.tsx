@@ -88,7 +88,7 @@ export default async function LeagueWeeksPage() {
               <input type="hidden" name="id" value={w.id} />
               <div className="flex flex-wrap items-end gap-3">
                 <div className="text-sm font-semibold text-white">
-                  {w.kind === "finale" ? "Finale" : `Week ${w.week_no}`} &middot; {new Date(`${w.play_date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}
+                  {w.week_no === 0 ? "Test night (no charges, not in standings)" : w.kind === "finale" ? "Finale" : `Week ${w.week_no}`} &middot; {new Date(`${w.play_date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}
                   <div className="text-xs font-normal text-neutral-500">{w.kind === "learning" ? "Learning week" : w.kind === "finale" ? "Position round" : "A/B match play"} &middot; holes entered: {filled}/9</div>
                 </div>
                 <label className="text-xs text-neutral-400">Course

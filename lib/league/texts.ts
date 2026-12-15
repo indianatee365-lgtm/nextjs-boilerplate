@@ -87,9 +87,9 @@ export function recapText(m: Match, side: "home" | "away", firstName: string, pl
     const theirs = side === "home" ? m.result.away : m.result.home
     result = `${me.name} ${fmt(mine)}, ${them.name} ${fmt(theirs)}.`
   } else result = `Your result vs ${them.name} isn't final yet${m.result?.status === "disputed" ? " (the commissioner is checking it)" : ""}.`
-  const standing = place ? ` ${me.name} is ${place.tied ? "tied for " : ""}${ordinal(place.rank)} of ${place.of} with ${fmt(place.points)} points.` : ""
+  const standing = place && m.week.week_no !== 0 ? ` ${me.name} is ${place.tied ? "tied for " : ""}${ordinal(place.rank)} of ${place.of} with ${fmt(place.points)} points.` : ""
   const upNext = next ? `Next: ${dayLabel(next.play_date)}, ${next.course}${nineLabel(next.nine)}.` : "That was the last night of the season. Thanks for playing!"
-  return `Hi ${firstName}, week ${m.week.week_no} results: ${result}${standing} ${upNext}
+  return `Hi ${firstName}, ${m.week.week_no === 0 ? "test night" : `week ${m.week.week_no}`} results: ${result}${standing} ${upNext}
 Standings: tee365.org/league/standings${SIGN}`
 }
 

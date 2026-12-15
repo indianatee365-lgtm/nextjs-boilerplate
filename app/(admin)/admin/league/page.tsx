@@ -74,14 +74,15 @@ async function generateSchedule() {
   const { data: league } = await service.from("leagues").select("id").eq("slug", LEAGUE_SLUG).single()
   const leagueId = (league as { id: string }).id
   const { data: weeks } = await service.from("league_weeks").select("id, week_no, play_date").eq("league_id", leagueId).order("week_no")
-  const ws = (weeks ?? []) as { id: string; week_no: number; play_date: string }[]
+  // Week 0 is a test night: never part of the schedule, never deleted here.
+  const ws = ((weeks ?? []) as { id: string; week_no: number; play_date: string }[]).filter((w) => w.week_no >= 1)
   if (!ws.length || easternDateKey(new Date()) >= ws[0].play_date) return
   const { data: teams } = await service.from("league_teams").select("id, tee_time").eq("league_id", leagueId).eq("status", "confirmed").order("created_at")
   const byTee: Record<string, string[]> = {}
   for (const t of (teams ?? []) as { id: string; tee_time: string }[]) (byTee[t.tee_time] ??= []).push(t.id)
   const season = buildSeason(byTee, finaleWeek - 1)
   const weekId = new Map(ws.map((w) => [w.week_no, w.id]))
-  await service.from("league_matches").delete().eq("league_id", leagueId)
+  await service.from("league_matches").delete().eq("league_id", leagueId).in("week_id", ws.map((w) => w.id))
   if (season.length) {
     await service.from("league_matches").insert(season.map((m) => ({
       league_id: leagueId, week_id: weekId.get(m.weekNo), tee_time: m.teeTime, bay_number: m.bayNumber,
@@ -105,7 +106,7 @@ async function buildFinaleAction(formData: FormData) {
   const fin = ws.find((w) => w.kind === "finale")
   const today = easternDateKey(new Date())
   if (!fin || today >= fin.play_date) return
-  const before = ws.filter((w) => w.week_no < fin.week_no && !w.cancelled)
+  const before = ws.filter((w) => w.week_no >= 1 && w.week_no < fin.week_no && !w.cancelled)
   const last = before[before.length - 1]
   if (last && today <= last.play_date) redirect("/admin/league?error=" + encodeURIComponent(`Build the finale after week ${last.week_no} is played.`))
   if (formData.get("force") !== "true") {
@@ -205,10 +206,11 @@ export default async function AdminLeaguePage({ searchParams }: { searchParams: 
   const today = easternDateKey(new Date())
   const nextNight = weekList.find((w) => w.play_date >= today && !w.cancelled)
   const chargePlan = nextNight ? await planLeagueCharges(service, nextNight.play_date) : null
-  const canGenerate = weekList.length > 0 && today < weekList[0].play_date
+  const realWeeks = weekList.filter((w) => w.week_no >= 1)
+  const canGenerate = realWeeks.length > 0 && today < realWeeks[0].play_date
   const finaleRow = weekList.find((w) => w.kind === "finale")
-  const lastRegular = weekList.filter((w) => finaleRow && w.week_no < finaleRow.week_no && !w.cancelled).pop()
-  const canBuildFinale = !!finaleRow && !!lastRegular && matches.length > 0 && today > lastRegular.play_date && today < finaleRow.play_date
+  const lastRegular = realWeeks.filter((w) => finaleRow && w.week_no < finaleRow.week_no && !w.cancelled).pop()
+  const canBuildFinale = !!finaleRow && !!lastRegular && matches.some((m) => realWeeks.some((w) => w.id === m.week_id && w.week_no < finaleRow.week_no)) && today > lastRegular.play_date && today < finaleRow.play_date
   const finaleBuilt = !!finaleRow && matches.some((m) => m.week_id === finaleRow.id)
   const { data: disputedRows } = await service.from("league_results").select("match_id, dispute_note").eq("status", "disputed")
   const disputed = (disputedRows ?? []) as { match_id: string; dispute_note: string | null }[]

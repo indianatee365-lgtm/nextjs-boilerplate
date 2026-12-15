@@ -41,6 +41,7 @@ export async function getStandings(db: SupabaseClient): Promise<{
   for (const m of (matches ?? []) as M[]) {
     const r = Array.isArray(m.league_results) ? m.league_results[0] : m.league_results
     if (!r || r.status !== "confirmed") continue
+    if (m.league_weeks.week_no === 0) continue // test night
     const add = (teamId: string | null, pts: number, gross: number | null) => {
       if (!teamId) return
       const row = rows.get(teamId)

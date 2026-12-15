@@ -142,11 +142,19 @@ async function revokeDoor(db: SupabaseClient, w: { id: string; week_no: number; 
 }
 
 async function baysOn(db: SupabaseClient, w: { id: string; week_no: number }) {
-  const { data: bays } = await db.from("bays").select("id, name").eq("active", true)
+  const { data: bayRows } = await db.from("bays").select("id, name, number").eq("active", true)
+  let bays = (bayRows ?? []) as { id: string; name: string; number: number }[]
+  // Test night (week 0): only the bays its matches are on; every other bay
+  // stays with its normal bookings.
+  if (w.week_no === 0) {
+    const { data: ms } = await db.from("league_matches").select("bay_number").eq("week_id", w.id)
+    const used = new Set(((ms ?? []) as { bay_number: number | null }[]).map((m) => m.bay_number).filter((n): n is number => n !== null))
+    bays = bays.filter((b) => used.has(b.number))
+  }
   const { data: statuses } = await db.from("bay_agent_status").select("bay_id, override_state")
   const override = new Map(((statuses ?? []) as { bay_id: string; override_state: string | null }[]).map((s) => [s.bay_id, s.override_state]))
   const on: string[] = [], skipped: string[] = []
-  for (const b of (bays ?? []) as { id: string; name: string }[]) {
+  for (const b of bays) {
     // Never override a bay someone put in maintenance (or anything else) by hand.
     if (override.get(b.id)) { skipped.push(`${b.name} (${override.get(b.id)})`); continue }
     const { data: done } = await db.from("bay_agent_status").update({ override_state: "occupied" }).eq("bay_id", b.id).is("override_state", null).select("bay_id")

@@ -5,7 +5,8 @@ import { runLeagueNight } from "@/lib/league/night"
 
 export const maxDuration = 300
 
-// Every 15 minutes Wed to Fri UTC (vercel.json). First the league night
+// Every 15 minutes, every day (vercel.json; daily since 2026-12-15 so a test
+// night, week 0, can be any day). First the league night
 // operations (door code, bays on/off; lib/league/night.ts), then whatever
 // player texts are due (lib/league/texts.ts), so a door code created this
 // run is in this run's texts. Both read the Eastern clock.
