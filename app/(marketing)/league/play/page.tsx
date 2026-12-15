@@ -80,8 +80,8 @@ export default async function LeaguePlayPage({ searchParams }: { searchParams: P
         </p>
       )}
       {/* The score card is the bay card (no printed card, Jerrod 2026-12-15). */}
-      <details open={!view.result} className="mt-5 rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-neutral-300">
-        <summary className="cursor-pointer font-semibold text-white">Before you tee off: set up the bay</summary>
+      <details open={!view.result && !Object.values(view.cards).some((c) => Array.isArray(c) && c.some((s) => Number(s) > 0))} className="mt-5 rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-neutral-300">
+        <summary className="cursor-pointer font-semibold text-white">Before you tee off: set up the bay <span className="font-normal text-xs text-neutral-400">(tap to open or close)</span></summary>
         <p className="mt-2 text-xs text-neutral-400">About 2 minutes. Red boxes are what to change; yellow depends on the course or the step.</p>
         <ol className="mt-3 list-decimal space-y-5 pl-5">
           <li>
@@ -89,7 +89,7 @@ export default async function LeaguePlayPage({ searchParams }: { searchParams: P
             <Image src="/league/setup/1-play.jpg" alt="GSPro main menu with PLAY highlighted" width={1600} height={900} className="mt-2 rounded-lg border border-white/10" />
           </li>
           <li>
-            Search <strong>{view.week.course}</strong> and tap <strong>Play</strong> under it.
+            Search <strong>{view.week.course}</strong> and tap <strong>Play</strong> under it.{!/payne/i.test(view.week.course) && <span className="text-neutral-400"> (The pictures show Paynes Valley as an example; tonight&apos;s course looks the same, with its own name and tees.)</span>}
             <Image src="/league/setup/2-course.jpg" alt="Course search with the search box and Play button highlighted" width={1600} height={900} className="mt-2 rounded-lg border border-white/10" />
           </li>
           <li>

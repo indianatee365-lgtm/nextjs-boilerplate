@@ -41,7 +41,7 @@ export const COURSE_SCHEDULE: CourseNight[] = [
 export const SIM_SETTINGS: [string, string][] = [
   ["Gimme / Auto Putt", "8 (auto-putt inside 8 feet, counts as one putt)"],
   ["Mulligans", "ON, for simulator mistakes only, never for a bad swing (see Mulligans)"],
-  ["Concede", "TRIPLE BOGEY, with Auto ticked (the score card still caps you at net double bogey)"],
+  ["Concede", "TRIPLE BOGEY, with Auto ticked. If GSPro picks you up before your score card max, enter the score GSPro shows."],
   ["Tee Box", "The tee closest to 6,300 yards. Forward-tee players: closest to 5,200 yards, set under their own name."],
   ["Green and Fairway Firmness", "Medium"],
   ["Stimp", "11"],
