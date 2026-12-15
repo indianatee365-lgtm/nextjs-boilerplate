@@ -85,7 +85,7 @@ export default async function SubPage({ params }: { params: Promise<{ token: str
             ) : (
               <p>Your door code shows here the night before, and comes by text if your account has texts turned on.</p>
             )}
-            <p>Your team keeps the score card. <Link href="/league/play" className="text-brand underline">Open the score card</Link> on league night.</p>
+            <p>Your team keeps the score card. <Link href={`/league/play?match=${row.match_id}`} className="text-brand underline">Open the score card</Link> (it works any time; you only need it if you keep score).</p>
           </div>
         )}
         {state === "in_match" && <p>You&apos;re already playing in this match, so you can&apos;t sub in it. Send this link to whoever is filling in for {forFirst}.</p>}
