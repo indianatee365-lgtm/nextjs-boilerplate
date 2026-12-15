@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import CustomerSearch from "../events/CustomerSearch"
-import { addFreeAgentAction, pairFreeAgentsAction, removeFreeAgentAction, unpairFreeAgentAction } from "./free-agent-actions"
+import { addFreeAgentAction, emailFreeAgentWelcomeAction, pairFreeAgentsAction, removeFreeAgentAction, unpairFreeAgentAction } from "./free-agent-actions"
 import { captainSignupUrl, teePrefLabel, type FreeAgent } from "@/lib/league/free-agents"
 
 const field = "mt-1 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white"
@@ -85,7 +85,15 @@ export default function FreeAgents({ agents, teeTimes, onTeam }: { agents: FreeA
             {waiting.map((a) => (
               <li key={a.id} className="flex items-start justify-between gap-3 px-3 py-2 text-neutral-300">
                 <div>{who(a)}</div>
-                <button type="button" className="shrink-0 text-xs text-red-400 hover:underline" onClick={async () => { await removeFreeAgentAction(a.id); router.refresh() }}>Remove</button>
+                <div className="flex shrink-0 gap-3">
+                  {a.email && (
+                    <button type="button" className="text-xs text-neutral-400 hover:underline" onClick={async () => {
+                      const res = await emailFreeAgentWelcomeAction(a.id).catch((err: unknown) => ({ ok: false as const, error: String(err) }))
+                      setMsg(res.ok ? `Confirmation emailed to ${a.name}.` : res.error)
+                    }}>Email confirmation</button>
+                  )}
+                  <button type="button" className="text-xs text-red-400 hover:underline" onClick={async () => { await removeFreeAgentAction(a.id); router.refresh() }}>Remove</button>
+                </div>
               </li>
             ))}
           </ul>

@@ -3,7 +3,9 @@ import { sendLeagueSpotOpenedSms } from "@/lib/telnyx/sms"
 import { revalidatePath } from "next/cache"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { LEAGUE_SLUG, inviteUrl, teeTimeLabel } from "@/lib/league"
-import { buildSeason } from "@/lib/league/schedule"
+import { buildFinale, buildSeason } from "@/lib/league/schedule"
+import { getStandings } from "@/lib/league/standings"
+import { finaleWeek, longDay } from "@/lib/league/season"
 import { planLeagueCharges } from "@/lib/league/charges"
 import { easternDateKey } from "@/lib/time/eastern"
 import FreeAgents from "./FreeAgents"
@@ -44,7 +46,7 @@ async function removeTeam(formData: FormData) {
 }
 
 // Gate for the one-time pg_cron job that publishes the league at 8:55am ET on
-// Fri Oct 9 and sends the founders announcement at 9:00. If this is off at
+// founders day and sends the founders announcement at 9:00. If this is off at
 // that moment, the job publishes nothing and sends nothing.
 async function setLeagueReady(formData: FormData) {
   "use server"
@@ -77,12 +79,53 @@ async function generateSchedule() {
   const { data: teams } = await service.from("league_teams").select("id, tee_time").eq("league_id", leagueId).eq("status", "confirmed").order("created_at")
   const byTee: Record<string, string[]> = {}
   for (const t of (teams ?? []) as { id: string; tee_time: string }[]) (byTee[t.tee_time] ??= []).push(t.id)
-  const season = buildSeason(byTee)
+  const season = buildSeason(byTee, finaleWeek - 1)
   const weekId = new Map(ws.map((w) => [w.week_no, w.id]))
   await service.from("league_matches").delete().eq("league_id", leagueId)
   if (season.length) {
     await service.from("league_matches").insert(season.map((m) => ({
       league_id: leagueId, week_id: weekId.get(m.weekNo), tee_time: m.teeTime, bay_number: m.bayNumber,
+      home_team_id: m.home, away_team_id: m.away,
+    })))
+  }
+  revalidatePath("/admin/league")
+}
+
+// Builds the finale (position round) from the standings: inside each tee
+// time 1st plays 2nd, 3rd plays 4th. Allowed after the last regular week is
+// played and before finale night; pressing it again rebuilds it. Open
+// (unconfirmed) results block it unless "Build anyway" is pressed.
+async function buildFinaleAction(formData: FormData) {
+  "use server"
+  const service = await requireAdmin()
+  const { data: league } = await service.from("leagues").select("id").eq("slug", LEAGUE_SLUG).single()
+  const leagueId = (league as { id: string }).id
+  const { data: weeks } = await service.from("league_weeks").select("id, week_no, play_date, kind, cancelled").eq("league_id", leagueId).order("week_no")
+  const ws = (weeks ?? []) as { id: string; week_no: number; play_date: string; kind: string; cancelled: boolean }[]
+  const fin = ws.find((w) => w.kind === "finale")
+  const today = easternDateKey(new Date())
+  if (!fin || today >= fin.play_date) return
+  const before = ws.filter((w) => w.week_no < fin.week_no && !w.cancelled)
+  const last = before[before.length - 1]
+  if (last && today <= last.play_date) redirect("/admin/league?error=" + encodeURIComponent(`Build the finale after week ${last.week_no} is played.`))
+  if (formData.get("force") !== "true") {
+    const { data: open } = await service.from("league_matches").select("id, league_results(status)").eq("league_id", leagueId)
+      .in("week_id", before.map((w) => w.id)).not("away_team_id", "is", null)
+    type R = { status: string } | { status: string }[] | null
+    const openCount = ((open ?? []) as { id: string; league_results: R }[]).filter((m) => {
+      const r = Array.isArray(m.league_results) ? m.league_results[0] : m.league_results
+      return !r || r.status !== "confirmed"
+    }).length
+    if (openCount > 0) redirect("/admin/league?finale_open=" + openCount)
+  }
+  const { rows } = await getStandings(service)
+  const byTee: Record<string, string[]> = {}
+  for (const r of rows) (byTee[r.teeTime] ??= []).push(r.teamId)
+  const finale = Object.entries(byTee).flatMap(([tee, ids]) => buildFinale(tee, ids, fin.week_no))
+  await service.from("league_matches").delete().eq("week_id", fin.id)
+  if (finale.length) {
+    await service.from("league_matches").insert(finale.map((m) => ({
+      league_id: leagueId, week_id: fin.id, tee_time: m.teeTime, bay_number: m.bayNumber,
       home_team_id: m.home, away_team_id: m.away,
     })))
   }
@@ -133,11 +176,12 @@ async function setLeagueActive(formData: FormData) {
   revalidatePath("/league")
 }
 
-export default async function AdminLeaguePage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error: actionError } = await searchParams
+export default async function AdminLeaguePage({ searchParams }: { searchParams: Promise<{ error?: string; finale_open?: string }> }) {
+  const { error: actionError, finale_open: finaleOpen } = await searchParams
   const service = await requireAdmin()
-  const { data: league } = await service.from("leagues").select("id, name, active, teams_per_tee_time, tee_times").eq("slug", LEAGUE_SLUG).single()
-  const l = league as { id: string; name: string; active: boolean; teams_per_tee_time: number; tee_times: string[] }
+  const { data: league } = await service.from("leagues").select("id, name, active, teams_per_tee_time, tee_times, members_opens_at, public_opens_at, signup_closes_on").eq("slug", LEAGUE_SLUG).single()
+  const l = league as { id: string; name: string; active: boolean; teams_per_tee_time: number; tee_times: string[]; members_opens_at: string; public_opens_at: string; signup_closes_on: string }
+  const opensLabel = (iso: string) => new Date(iso).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Indiana/Indianapolis" })
 
   const { data: teams } = await service
     .from("league_teams")
@@ -153,8 +197,8 @@ export default async function AdminLeaguePage({ searchParams }: { searchParams: 
   const { data: readyRow } = await service.from("admin_settings").select("value").eq("key", "league_ready").maybeSingle()
   const ready = (readyRow as { value: boolean } | null)?.value === true
   // Schedule and next charges, for the commissioner's view.
-  const { data: weekRows } = await service.from("league_weeks").select("id, week_no, play_date, course, nine, cancelled").eq("league_id", l.id).order("week_no")
-  const weekList = (weekRows ?? []) as { id: string; week_no: number; play_date: string; course: string; nine: string; cancelled: boolean }[]
+  const { data: weekRows } = await service.from("league_weeks").select("id, week_no, play_date, course, nine, cancelled, kind").eq("league_id", l.id).order("week_no")
+  const weekList = (weekRows ?? []) as { id: string; week_no: number; play_date: string; course: string; nine: string; cancelled: boolean; kind: string }[]
   const { data: matchRows } = await service.from("league_matches").select("week_id, tee_time, bay_number, home_team_id, away_team_id").eq("league_id", l.id)
   const matches = (matchRows ?? []) as { week_id: string; tee_time: string; bay_number: number | null; home_team_id: string; away_team_id: string | null }[]
   const teamName = new Map(rows.map((r) => [r.id, r.name]))
@@ -162,6 +206,10 @@ export default async function AdminLeaguePage({ searchParams }: { searchParams: 
   const nextNight = weekList.find((w) => w.play_date >= today && !w.cancelled)
   const chargePlan = nextNight ? await planLeagueCharges(service, nextNight.play_date) : null
   const canGenerate = weekList.length > 0 && today < weekList[0].play_date
+  const finaleRow = weekList.find((w) => w.kind === "finale")
+  const lastRegular = weekList.filter((w) => finaleRow && w.week_no < finaleRow.week_no && !w.cancelled).pop()
+  const canBuildFinale = !!finaleRow && !!lastRegular && matches.length > 0 && today > lastRegular.play_date && today < finaleRow.play_date
+  const finaleBuilt = !!finaleRow && matches.some((m) => m.week_id === finaleRow.id)
   const { data: disputedRows } = await service.from("league_results").select("match_id, dispute_note").eq("status", "disputed")
   const disputed = (disputedRows ?? []) as { match_id: string; dispute_note: string | null }[]
 
@@ -189,7 +237,7 @@ export default async function AdminLeaguePage({ searchParams }: { searchParams: 
           <form action={setLeagueReady}>
             <input type="hidden" name="ready" value={ready ? "false" : "true"} />
             <button className={ready ? "btn-primary px-4 py-2 text-sm" : "btn-secondary px-4 py-2 text-sm"}
-              title="Fri Oct 9: publishes at 8:55am ET and texts/emails founders at 9:00, only if this is on">
+              title="Founders day: publishes at 8:55am ET and texts/emails founders at 9:00, only if this is on">
               {ready ? "Ready: auto-publish Fri 8:55am is ON" : "Not ready: auto-publish is OFF"}
             </button>
           </form>
@@ -208,8 +256,8 @@ export default async function AdminLeaguePage({ searchParams }: { searchParams: 
       )}
       <div className="mt-4 flex flex-wrap gap-2 text-sm">
         {([
-          ["league_members_announce_ok", "Members announcement, Mon Oct 12 9am"],
-          ["league_public_announce_ok", "Public announcement, Wed Oct 14 9am"],
+          ["league_members_announce_ok", `Members announcement, ${opensLabel(l.members_opens_at)}`],
+          ["league_public_announce_ok", `Public announcement, ${opensLabel(l.public_opens_at)}`],
         ] as const).map(([key, label]) => (
           <form key={key} action={setAnnounceApproval}>
             <input type="hidden" name="key" value={key} />
@@ -290,9 +338,23 @@ export default async function AdminLeaguePage({ searchParams }: { searchParams: 
               <button className="btn-secondary px-4 py-2 text-sm">{matches.length ? "Regenerate schedule" : "Generate schedule"} from confirmed teams</button>
             </form>
           )}
+          {canBuildFinale && (
+            <form action={buildFinaleAction}>
+              <button className="btn-primary px-4 py-2 text-sm">{finaleBuilt ? "Rebuild finale" : "Build finale"} from standings</button>
+            </form>
+          )}
         </div>
+        {canBuildFinale && finaleOpen && (
+          <div className="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+            {finaleOpen} match result{finaleOpen === "1" ? " is" : "s are"} not confirmed yet, so the standings may change. Settle them first, or build it now and rebuild later.
+            <form action={buildFinaleAction} className="mt-2">
+              <input type="hidden" name="force" value="true" />
+              <button className="btn-secondary px-3 py-1.5 text-xs">Build anyway</button>
+            </form>
+          </div>
+        )}
         {matches.length === 0 ? (
-          <p className="mt-2 text-sm text-neutral-500">No schedule yet. Generate it once signups close (Oct 27). Weeks 1 to 6 are a round robin inside each tee time; week 7 is set from the standings after week 6.</p>
+          <p className="mt-2 text-sm text-neutral-500">No schedule yet. Generate it once signups close ({longDay(l.signup_closes_on)}). Weeks 1 to {finaleWeek - 1} are a round robin inside each tee time; week {finaleWeek} (finale) is built here from the standings after week {finaleWeek - 1}.</p>
         ) : (
           <div className="mt-3 grid gap-3 md:grid-cols-2">
             {weekList.filter((w) => matches.some((m) => m.week_id === w.id)).map((w) => (

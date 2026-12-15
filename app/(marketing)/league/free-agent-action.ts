@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { LEAGUE_SLUG, signupWindow, type League } from "@/lib/league"
-import { notifyOwner } from "@/lib/observability/notify"
+import { logFailure, notifyOwner } from "@/lib/observability/notify"
+import { emailFreeAgentWelcome } from "@/lib/league/free-agents-email"
 
 /** A signed-in player puts themselves on the league free agent list. */
 export async function joinFreeAgentsAction(input: { handicap: string; teePref: string; notes: string }): Promise<{ ok: true } | { ok: false; error: string }> {
@@ -39,6 +40,11 @@ export async function joinFreeAgentsAction(input: { handicap: string; teePref: s
   })
   if (error) return { ok: false, error: error.code === "23505" ? "You're already on the free agent list." : "Couldn't add you. Please try again." }
   await notifyOwner(`League free agent: ${name}${handicap ? ` (${handicap})` : ""} wants a partner. tee365.org/admin/league`)
+  try {
+    await emailFreeAgentWelcome({ name, email: user.email ?? null, tee_pref: teePref })
+  } catch (e) {
+    await logFailure(db, "league-free-agent-welcome-FAILED", `user=${user.id} err=${String(e).slice(0, 200)}`)
+  }
   revalidatePath("/league")
   return { ok: true }
 }

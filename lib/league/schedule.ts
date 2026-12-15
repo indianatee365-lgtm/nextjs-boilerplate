@@ -1,12 +1,13 @@
 /**
  * Season schedule for the Thursday Night League (rules: lib/league/rules.ts).
  *
- * Each tee time is its own pod of up to 8 teams. Weeks 1 to 6 are a round
- * robin inside the pod (circle method). A full round robin of 8 teams is 7
- * rounds, so with a full pod each team misses one opponent (season cut to
- * 7 weeks 2026-10-19). With an odd count one team sits out each week (a bye,
- * away = null). Week 7 is the position round, built after week 6 from the
- * standings, so it is not generated here.
+ * Each tee time is its own pod of up to 8 teams. Every week before the
+ * finale is a round robin inside the pod (circle method); the admin page
+ * passes the week count from lib/league/season.ts (winter 2027: weeks 1 to 7,
+ * which is exactly one full round robin for 8 teams). Smaller pods repeat the
+ * rotation. With an odd count one team sits out each week (a bye,
+ * away = null). The finale (position round) is built from the standings
+ * after the last regular week by buildFinale.
  *
  * Two teams share a bay. Bays rotate week to week so nobody is parked on the
  * same bay all season. Pure functions, no database.
@@ -51,10 +52,10 @@ export interface ScheduledMatch {
 }
 
 /**
- * Weeks 1..6 for every tee time. Bays: the real matches in a pod are spread
- * over bays 1-4 and shifted by one each week.
+ * Weeks 1..weeks for every tee time. Bays: the real matches in a pod are
+ * spread over bays 1-4 and shifted by one each week.
  */
-export function buildSeason(teamsByTeeTime: Record<string, string[]>, weeks = 6, bays = 4): ScheduledMatch[] {
+export function buildSeason(teamsByTeeTime: Record<string, string[]>, weeks: number, bays = 4): ScheduledMatch[] {
   const out: ScheduledMatch[] = []
   for (const [teeTime, teamIds] of Object.entries(teamsByTeeTime)) {
     const rounds = roundRobin(teamIds)
@@ -68,6 +69,20 @@ export function buildSeason(teamsByTeeTime: Record<string, string[]>, weeks = 6,
         out.push({ weekNo: w + 1, teeTime, bayNumber, home: p.home, away: p.away })
       }
     }
+  }
+  return out
+}
+
+/**
+ * Finale (position round) for one tee time. rankedTeamIds is in standings
+ * order: 1st plays 2nd, 3rd plays 4th, and so on. With an odd count the
+ * last team gets a bye. Matches go on bays 1-4 in order.
+ */
+export function buildFinale(teeTime: string, rankedTeamIds: string[], weekNo: number, bays = 4): ScheduledMatch[] {
+  const out: ScheduledMatch[] = []
+  for (let i = 0; i < rankedTeamIds.length; i += 2) {
+    const away = rankedTeamIds[i + 1] ?? null
+    out.push({ weekNo, teeTime, bayNumber: away === null ? null : (Math.floor(i / 2) % bays) + 1, home: rankedTeamIds[i], away })
   }
   return out
 }

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { LEAGUE_SLUG } from "@/lib/league"
 import { type FreeAgent } from "@/lib/league/free-agents"
-import { emailPairing } from "@/lib/league/free-agents-email"
+import { emailFreeAgentWelcome, emailPairing } from "@/lib/league/free-agents-email"
 
 async function admin() {
   const supabase = await createClient()
@@ -48,7 +48,23 @@ export async function addFreeAgentAction(input: NewFreeAgent): Promise<{ ok: tru
     source: "admin",
   })
   if (error) return { ok: false, error: error.code === "23505" ? "They're already on the free agent list." : error.message }
+  const email = clean(input.email, 120).toLowerCase()
+  if (email) await emailFreeAgentWelcome({ name, email, tee_pref: clean(input.teePref, 10) || "either" }).catch(() => false)
   revalidatePath("/admin/league")
+  return { ok: true }
+}
+
+/** Re-sends the "you're on the free agent list" email. */
+export async function emailFreeAgentWelcomeAction(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const db = await admin()
+  const { data } = await db.from("league_free_agents").select("name, email, tee_pref").eq("id", id).single()
+  const a = data as Pick<FreeAgent, "name" | "email" | "tee_pref"> | null
+  if (!a?.email) return { ok: false, error: "No email on file for them." }
+  try {
+    await emailFreeAgentWelcome(a)
+  } catch (e) {
+    return { ok: false, error: `Email failed: ${String(e).slice(0, 120)}` }
+  }
   return { ok: true }
 }
 

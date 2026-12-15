@@ -1,4 +1,5 @@
-import { SEASON } from "@/lib/league/season"
+import { SEASON, finaleWeek, firstNight } from "@/lib/league/season"
+import { addDaysToDateKey, easternDateKey } from "@/lib/time/eastern"
 
 /**
  * Things that must happen by a date, checked once a day by
@@ -55,4 +56,53 @@ const leagueAnnouncements: DueCheck = async (db, now) => {
   return out
 }
 
-export const DUE_CHECKS: DueCheck[] = [leagueAnnouncements]
+/**
+ * League season steps a person has to do (audit 2026-12-15):
+ *  - free agents still unpaired in the last 3 days before signup closes
+ *  - schedule not generated after signups close
+ *  - a week's course still "To be picked" 14 days out
+ *  - a week's scorecard (par + hole handicap, all 9 holes) missing 7 days out
+ *  - finale not built the day after the last regular week
+ */
+const leagueMilestones: DueCheck = async (db, now) => {
+  const { data: league } = await db.from("leagues").select("id, active").eq("slug", "thursday-night").maybeSingle()
+  if (!league?.active) return []
+  const today = easternDateKey(now)
+  const out: DueResult[] = []
+  const short = (k: string) => new Date(`${k}T12:00:00Z`).toLocaleDateString("en-US", { month: "numeric", day: "numeric", timeZone: "UTC" })
+
+  if (today >= addDaysToDateKey(SEASON.signupClosesOn, -3) && today <= SEASON.signupClosesOn) {
+    const { data: fa } = await db.from("league_free_agents").select("name").eq("league_id", league.id).eq("status", "waiting")
+    const names = ((fa ?? []) as { name: string }[]).map((r) => r.name)
+    if (names.length) out.push({ id: `league-free-agents-${SEASON.key}`, message: `League signup closes ${short(SEASON.signupClosesOn)} and ${names.length} free agent${names.length === 1 ? " is" : "s are"} still unpaired: ${names.join(", ")}. Pair or tell them on /admin/league.` })
+  }
+
+  const { count: matchCount } = await db.from("league_matches").select("id", { count: "exact", head: true }).eq("league_id", league.id)
+  if (today > SEASON.signupClosesOn && today < firstNight && (matchCount ?? 0) === 0) {
+    out.push({ id: `league-schedule-${SEASON.key}`, message: `League signups closed ${short(SEASON.signupClosesOn)} but the schedule is not generated. Week 1 is ${short(firstNight)}. Press Generate schedule on /admin/league.` })
+  }
+
+  const { data: weeks } = await db.from("league_weeks").select("id, week_no, play_date, kind, course, holes, cancelled").eq("league_id", league.id).order("week_no")
+  type W = { id: string; week_no: number; play_date: string; kind: string; course: string | null; holes: { par?: number | null; hcp?: number | null }[] | null; cancelled: boolean }
+  const ws = (weeks ?? []) as W[]
+  for (const w of ws) {
+    if (w.cancelled || today >= w.play_date) continue
+    if (today >= addDaysToDateKey(w.play_date, -14) && (!w.course || /to be picked/i.test(w.course))) {
+      out.push({ id: `league-course-${w.id}`, message: `League week ${w.week_no} (${short(w.play_date)}) has no course picked. Install it on all 4 bays and set it on /admin/league/weeks.` })
+    }
+    const filled = (w.holes ?? []).filter((h) => h && h.par && h.hcp).length
+    if (today >= addDaysToDateKey(w.play_date, -7) && filled < 9) {
+      out.push({ id: `league-scorecard-${w.id}`, message: `League week ${w.week_no} (${short(w.play_date)}) scorecard: par + hole handicap entered for ${filled}/9 holes. Scoring needs all 9. Enter them on /admin/league/weeks.` })
+    }
+  }
+
+  const fin = ws.find((w) => w.kind === "finale")
+  const last = ws.filter((w) => fin && w.week_no < fin.week_no && !w.cancelled).pop()
+  if (fin && last && today > last.play_date && today < fin.play_date) {
+    const { count } = await db.from("league_matches").select("id", { count: "exact", head: true }).eq("week_id", fin.id)
+    if ((count ?? 0) === 0) out.push({ id: `league-finale-${SEASON.key}`, message: `League finale (week ${finaleWeek}, ${short(fin.play_date)}) is not built. Press Build finale on /admin/league.` })
+  }
+  return out
+}
+
+export const DUE_CHECKS: DueCheck[] = [leagueAnnouncements, leagueMilestones]

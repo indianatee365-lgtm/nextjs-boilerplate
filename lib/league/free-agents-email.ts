@@ -1,5 +1,6 @@
 import { sendFounderMessage } from "@/lib/resend/email"
-import { captainSignupUrl, type FreeAgent } from "@/lib/league/free-agents"
+import { captainSignupUrl, teePrefLabel, type FreeAgent } from "@/lib/league/free-agents"
+import { SEASON, firstNight, weekdayDay } from "@/lib/league/season"
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || "there"
 
@@ -40,4 +41,31 @@ export async function emailPairing(captain: FreeAgent, partner: FreeAgent): Prom
     sent++
   }
   return sent
+}
+
+/**
+ * Confirms a player is on the free agent list (2026-12-15: the first online
+ * free agent got only the on-screen note). Sent when they join on /league,
+ * when Jerrod adds them on /admin/league with an email, or from the admin
+ * "Email confirmation" button.
+ */
+export async function emailFreeAgentWelcome(agent: Pick<FreeAgent, "name" | "email" | "tee_pref">): Promise<boolean> {
+  if (!agent.email) return false
+  const tee = agent.tee_pref && agent.tee_pref !== "either" ? ` for the ${teePrefLabel(agent.tee_pref)} tee time` : ""
+  await sendFounderMessage({
+    to: agent.email,
+    firstName: firstName(agent.name),
+    subject: "You're on the league free agent list",
+    heading: "You're on the free agent list",
+    paragraphs: [
+      `Thanks for signing up for the Thursday Night League. You're on the free agent list${tee}.`,
+      "We'll do our best to pair you with a player at a similar level. When we find a match, we'll email you both with their name and the next step.",
+      `Nothing is charged until your team is confirmed. Signup closes ${weekdayDay(SEASON.signupClosesOn)}, and the league starts ${weekdayDay(firstNight)}.`,
+      "Know someone who'd like to play? Send them to tee365.org/league and you can sign up together as a team.",
+    ],
+    ctaText: "League details",
+    ctaUrl: "https://tee365.org/league",
+    kind: "league-free-agent-welcome",
+  })
+  return true
 }

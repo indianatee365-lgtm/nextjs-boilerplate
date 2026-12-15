@@ -20,7 +20,7 @@ import LeagueSignup, { type MyTeam } from "./LeagueSignup"
 import FreeAgentJoin from "./FreeAgentJoin"
 import Link from "next/link"
 import LeagueComingSoon from "./ComingSoon"
-import { firstNight, longDay, price, seasonWeeks } from "@/lib/league/season"
+import { SEASON, firstNight, longDay, price, seasonWeeks } from "@/lib/league/season"
 
 export const dynamic = "force-dynamic"
 
@@ -247,7 +247,7 @@ export default async function LeaguePage({ searchParams }: { searchParams: Promi
           <li>One cash prize per team. A team that wins both takes the points prize, and the gross prize goes to the next team.</li>
           <li>Low gross is the team&apos;s combined gross per round, averaged, with at least 5 of 7 rounds played by both rostered players.</li>
           <li>Points ties go to the head-to-head result, then lower season gross. Still tied, the prize is split.</li>
-          <li>Cash is paid to each player at the finale. Free hours are good through March 31.</li>
+          <li>Cash is paid to each player at the finale. Free hours are good through {longDay(SEASON.prizeHoursGoodThrough)}.</li>
         </ul>
       </section>
 

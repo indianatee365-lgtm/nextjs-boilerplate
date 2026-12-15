@@ -23,7 +23,7 @@ export const SEASON = {
   bayShare: 20,
   potShare: 5,
   /** Free-hour prizes expire on this date. */
-  prizeHoursGoodThrough: "2027-05-31",
+  prizeHoursGoodThrough: "2027-08-31",
   /** Low gross prize: rounds a team must play with both rostered players. */
   lowGrossMinRounds: 6,
 } as const
