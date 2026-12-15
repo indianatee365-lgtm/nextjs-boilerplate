@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { createServiceClient } from "@/lib/supabase/server"
+import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { planLeagueTexts, runLeagueTexts } from "@/lib/league/texts"
 import { runLeagueNight } from "@/lib/league/night"
 
@@ -16,11 +16,22 @@ export async function GET(request: NextRequest) {
   const secret = request.headers.get("x-cron-secret")
     ?? request.nextUrl.searchParams.get("secret")
     ?? (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "")
-  if (secret !== process.env.CRON_SECRET) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const q = request.nextUrl.searchParams
+  let authorized = secret === process.env.CRON_SECRET
+  // ?dry=1 is also open to a signed-in admin, to preview a test night from
+  // the browser. Nothing else is.
+  if (!authorized && q.get("dry") === "1" && q.get("doorTest") !== "1") {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (user) {
+      const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single()
+      authorized = (profile as { role: string } | null)?.role === "admin"
+    }
+  }
+  if (!authorized) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const db: any = await createServiceClient()
-  const q = request.nextUrl.searchParams
   // ?doorTest=1: create a real door code for a harmless window (3:00 to
   // 3:05am two days out) and delete it straight away. Proves the UniFi path
   // end to end without ever returning the code.
