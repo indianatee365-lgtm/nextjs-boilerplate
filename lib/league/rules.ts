@@ -104,11 +104,11 @@ export const RULES: RuleSection[] = [
   {
     title: "Handicaps",
     rules: [
-      "Starting handicap: you give it at signup. Your 9-hole number is half your 18-hole handicap. No official handicap? Tell us your typical 18-hole score and we'll work it out. The commissioner can adjust any starting handicap.",
+      "Starting handicap: you give it at signup. Your 9-hole number is half your 18-hole handicap, up to 27 (3 strokes a hole), so beginners get a fair match. No official handicap? Tell us your typical 18-hole score and we'll work it out. The commissioner can adjust any starting handicap.",
       "From week 3, your league handicap comes from your own league scores: 90% of the average of your best 2 of your last 4 rounds, measured against par. Until you have 2 rounds of your own (a missed night or a sub playing for you doesn't count), you keep your starting handicap.",
       "Max score on any hole is net double bogey: par + 2, plus the stroke you get on that hole from your handicap. It applies to everything: match points, team totals, the low gross prize and handicaps. Pick up when you reach it. Your score card shows your max under every hole.",
       "Your league handicap can't rise more than 3 strokes above your starting handicap without the commissioner's OK. That, and best-2-of-4, is what stops sandbagging.",
-      "Strokes in a match: the higher handicap player gets the difference, one stroke per hole on the hardest holes, using the course's hole handicaps from the GSPro scorecard.",
+      "Strokes in a match: the higher handicap player gets the difference, one stroke per hole on the hardest holes first (more than 9 strokes means two on the hardest holes, up to 3 a hole), using the course's hole handicaps from the GSPro scorecard.",
       "Handicaps update automatically every week. You'll always see yours and your opponent's before you play.",
     ],
   },
@@ -142,7 +142,7 @@ export const RULES: RuleSection[] = [
     title: "Missing a week",
     rules: [
       "You can send a sub. Subs need their own Tee365 account and must sign the waiver, because they're in the building. Subs play free.",
-      "A sub plays at the absent player's handicap, so a sub can never make a team stronger. A sub's scores don't change anyone's handicap and don't count toward the low gross prize. Mark them as a sub on the score card.",
+      "A sub plays at the absent player's handicap, but only gets as many strokes as it takes to bring their own round back to par. Example: subbing for a 9, a sub who shoots 46 (10 over) gets all 9 strokes; one who shoots 39 (3 over) gets 3; one who shoots par gets none. A sub's scores don't change anyone's handicap and don't count toward the low gross prize. Mark them as a sub on the score card.",
       "No sub: the absent player's match is forfeited. Their opponent still plays their round and wins all 9 points of that match. The forfeiting team can't win that night's 2 team points.",
       "Nobody shows from a team: the other team wins all 20 points, as long as they play their rounds.",
       "In the learning weeks (1 and 2), a team missing a player can't win that night's 4 points; the full team does.",

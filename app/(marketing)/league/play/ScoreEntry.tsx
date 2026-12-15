@@ -169,6 +169,7 @@ export default function ScoreEntry({
                             placeholder="Sub's name" aria-label={`Name of sub for ${p.name}`} maxLength={60}
                             className="block w-28 rounded border border-white/15 bg-black/40 px-1 py-1 text-xs text-white" />
                         )}
+                        {st === "sub" && <span className="block max-w-[8rem] text-[11px] leading-tight text-neutral-400">Strokes only bring a sub back to par for the round.</span>}
                       </div>
                     )}
                   </td>

@@ -22,9 +22,12 @@
  * their team can't win the team points. A whole team missing loses all the
  * points to an opponent who played. A bye earns half the points on offer.
  *
- * Subs: a sub's card scores at the absent player's handicap, but sub rounds
- * never count toward the gross prize (or, in lib/league/handicaps, anyone's
- * handicap).
+ * Subs (Jerrod 2026-12-15): a sub plays to the absent player's handicap, but
+ * only gets as many strokes as it takes to bring their own round back to par:
+ * strokes = min(absent player's handicap, sub's score over par). A ringer who
+ * shoots par gets none. The net double bogey max per hole still uses the
+ * absent player's handicap. Sub rounds never count toward the gross prize
+ * (or, in lib/league/handicaps, anyone's handicap).
  *
  * Bay problems (decided 2026-10-10): holes a group couldn't play because the
  * bay failed are listed in `skip` (positions 0-8 in the nine). Both teams in a
@@ -85,8 +88,20 @@ function strokesPlayed(holes: Hole[], handicap: number, skip: number[]): number 
   if (holesComplete(holes)) return strokesByHole(holes, handicap).reduce((t, s, i) => t + (skip.includes(i) ? 0 : s), 0)
   return Math.round(handicap * (9 - skip.length) / 9)
 }
+/**
+ * The handicap a card actually plays to: the player's own, or for a sub the
+ * lower of that and the sub's score over par on the holes played (never
+ * below 0). Needs the pars; without them a sub keeps the full handicap.
+ */
+export function playingHandicap(holes: Hole[], p: PlayerCard, skip: number[] = []): number {
+  if (!p.sub) return p.handicap
+  const scored = scoredStrokes(holes, p, skip)
+  if (!scored || holes.length !== 9 || holes.some((h) => !(h.par > 0))) return p.handicap
+  const overPar = scored.reduce((t, s, i) => t + (skip.includes(i) ? 0 : s - holes[i].par), 0)
+  return Math.max(0, Math.min(p.handicap, overPar))
+}
 const teamNet = (holes: Hole[], t: TeamCard, skip: number[] = []) =>
-  gross(holes, t.a, skip) + gross(holes, t.b, skip) - strokesPlayed(holes, t.a.handicap, skip) - strokesPlayed(holes, t.b.handicap, skip)
+  gross(holes, t.a, skip) + gross(holes, t.b, skip) - strokesPlayed(holes, playingHandicap(holes, t.a, skip), skip) - strokesPlayed(holes, playingHandicap(holes, t.b, skip), skip)
 
 /** One A-vs-A or B-vs-B match: points for each side out of 9. */
 export function holeMatch(holes: Hole[], home: PlayerCard, away: PlayerCard, skip: number[] = []): { home: number; away: number; holes: number[] } {
@@ -95,7 +110,7 @@ export function holeMatch(holes: Hole[], home: PlayerCard, away: PlayerCard, ski
   if (!played(away, skip)) return { home: 9, away: 0, holes: [] }
   const hs = scoredStrokes(holes, home, skip)!
   const as = scoredStrokes(holes, away, skip)!
-  const diff = Math.round(home.handicap) - Math.round(away.handicap)
+  const diff = Math.round(playingHandicap(holes, home, skip)) - Math.round(playingHandicap(holes, away, skip))
   // Without the nine's hole handicaps there is no way to place strokes, so
   // none are given (the admin weeks page must be filled in).
   const shots = holesComplete(holes) ? strokesByHole(holes, Math.abs(diff)) : new Array(9).fill(0)

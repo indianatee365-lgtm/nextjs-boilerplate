@@ -10,7 +10,7 @@ type SupabaseClient = any
  *   Weeks 1-2 (and test night): everyone plays to their starting handicap.
  *   Week 3 on: 90% of the average of the best 2 of the player's last 4
  *   counting rounds, each measured against par, never more than 3 strokes
- *   above the starting handicap and never above 18.
+ *   above the starting handicap and never above 27 (3 a hole).
  *
  * A counting round: a confirmed result from an earlier league week (1 and up,
  * not cancelled), the player's own full card (not a sub's), no holes lost to a
@@ -22,7 +22,7 @@ type SupabaseClient = any
  *
  * Missed nights never hurt a handicap: they just aren't rounds.
  */
-export const HANDICAP = { lastRounds: 4, best: 2, factor: 0.9, maxRise: 3, maxNine: 18 } as const
+export const HANDICAP = { lastRounds: 4, best: 2, factor: 0.9, maxRise: 3, maxNine: 27 } as const
 
 export interface CountingRound { weekNo: number; holes: Hole[]; strokes: number[]; handicapUsed: number }
 
