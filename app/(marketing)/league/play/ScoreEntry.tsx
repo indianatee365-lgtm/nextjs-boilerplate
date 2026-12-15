@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
+import SubInvite from "../sub/SubInvite"
 
 interface Player { userId: string; name: string; teamName: string; ab: "A" | "B" | null; handicap: number }
 type Status = "played" | "absent" | "sub"
@@ -24,6 +25,9 @@ export default function ScoreEntry({
   pars,
   initial,
   initialSubs,
+  signedSubs,
+  dateLabel,
+  commissioner,
   maxes,
   unplayed,
   mode,
@@ -36,6 +40,10 @@ export default function ScoreEntry({
   pars: (number | null)[]
   initial: Record<string, number[] | null>
   initialSubs: Record<string, string>
+  /** Subs who signed in and agreed to the waiver: forUserId -> name. */
+  signedSubs: Record<string, string>
+  dateLabel: string
+  commissioner: boolean
   maxes: Record<string, number[] | null>
   /** Positions the commissioner marked unplayed because of a bay problem. */
   unplayed: number[]
@@ -124,6 +132,7 @@ export default function ScoreEntry({
   function save() {
     for (const p of players) {
       if (status[p.userId] === "sub" && !subName[p.userId]?.trim()) { setError(`Who subbed for ${p.name}? Enter their name.`); return }
+      if (status[p.userId] === "sub" && !signedSubs[p.userId] && !commissioner) { setError(`${subName[p.userId]} (sub for ${p.name}) hasn't signed in yet. Have them scan the sub code below the score card.`); return }
     }
     post({ action: "enter", ...payload(false) })
   }
@@ -169,6 +178,9 @@ export default function ScoreEntry({
                             placeholder="Sub's name" aria-label={`Name of sub for ${p.name}`} maxLength={60}
                             className="block w-28 rounded border border-white/15 bg-black/40 px-1 py-1 text-xs text-white" />
                         )}
+                        {st === "sub" && (signedSubs[p.userId]
+                          ? <span className="block text-[11px] text-brand">Waiver signed</span>
+                          : <span className="block text-[11px] text-amber-300">Not signed in yet (see below)</span>)}
                         {st === "sub" && <span className="block max-w-[8rem] text-[11px] leading-tight text-neutral-400">Strokes only bring a sub back to par for the round.</span>}
                       </div>
                     )}
@@ -206,6 +218,15 @@ export default function ScoreEntry({
         </table>
       </div>
       <p className="text-xs text-neutral-500">Totals count each hole at no more than its max (net double bogey). An amber box was over the max and counts as the number under it.</p>
+
+      {editing && players.filter((p) => status[p.userId] === "sub" && !signedSubs[p.userId]).map((p) => (
+        <div key={p.userId} className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+          <p className="font-semibold text-amber-200">{subName[p.userId]?.trim() || "The sub"} (for {p.name}) needs to sign in</p>
+          <p className="mt-1 text-xs text-amber-100">Everyone who plays here signs the waiver. About a minute on their own phone; the scores can&apos;t be submitted until they do.</p>
+          <div className="mt-2"><SubInvite matchId={matchId} forUserId={p.userId} forFirst={p.name.split(" ")[0]} dateLabel={dateLabel} /></div>
+          <button type="button" onClick={() => router.refresh()} className="mt-2 text-xs text-amber-200 underline">They signed: check again</button>
+        </div>
+      ))}
 
       {error && <p className="text-sm text-red-400">{error}</p>}
 

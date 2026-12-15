@@ -2,6 +2,7 @@ import { easternDateKey } from "@/lib/time/eastern"
 import { LEAGUE_SLUG } from "@/lib/league"
 import { holeMaxes, learningWeekPoints, matchWeekPoints, teamGross, type Hole, type PlayerCard, type TeamCard } from "@/lib/league/points"
 import { handicapsForWeek } from "@/lib/league/handicaps"
+import { signedSubs } from "@/lib/league/subs"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type SupabaseClient = any
@@ -24,6 +25,8 @@ export interface MatchView {
   cards: Record<string, number[] | null>
   /** Who subbed for which rostered player, by that player's user id. */
   subs: Record<string, string>
+  /** Subs who signed in and agreed to the waiver (lib/league/subs.ts): forUserId -> sub's name. */
+  signedSubs: Record<string, string>
   result: { status: string; enteredTeamId: string | null; enteredAt: string; disputeNote: string | null; homePoints: number | null; awayPoints: number | null } | null
 }
 
@@ -74,6 +77,7 @@ export async function loadMatch(db: SupabaseClient, matchId: string): Promise<Ma
     m.away_team_id ? loadTeam(db, m.league_id, m.away_team_id, hcp) : Promise.resolve(null),
   ])
   const { data: cards } = await db.from("league_scorecards").select("user_id, strokes, sub_name").eq("match_id", matchId)
+  const signed = (await signedSubs(db, [matchId])).get(matchId)
   return {
     matchId,
     week: { id: w.id, weekNo: w.week_no, playDate: w.play_date, kind: w.kind, course: w.course, nine: w.nine, holes: w.holes ?? [], cancelled: w.cancelled },
@@ -84,6 +88,7 @@ export async function loadMatch(db: SupabaseClient, matchId: string): Promise<Ma
     away,
     cards: Object.fromEntries(((cards ?? []) as { user_id: string; strokes: number[] | null }[]).map((c) => [c.user_id, c.strokes])),
     subs: Object.fromEntries(((cards ?? []) as { user_id: string; sub_name: string | null }[]).filter((c) => c.sub_name).map((c) => [c.user_id, c.sub_name!])),
+    signedSubs: Object.fromEntries([...(signed ?? new Map())].map(([u, s]) => [u, s.name])),
     result: res ? {
       status: res.status, enteredTeamId: res.entered_team_id, enteredAt: res.entered_at, disputeNote: res.dispute_note,
       homePoints: res.home_points === null ? null : Number(res.home_points), awayPoints: res.away_points === null ? null : Number(res.away_points),

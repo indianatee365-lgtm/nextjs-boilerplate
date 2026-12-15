@@ -27,6 +27,10 @@ type SupabaseClient = any
  *
  * The other team's "tap to confirm" text is sent by the scores route, the
  * moment scores are entered.
+ *
+ * Subs (lib/league/subs.ts): a sub who signed in gets the "before" and "card"
+ * texts too, opening with who they're playing for. The player they replace
+ * still gets theirs.
  */
 export type TextKind = "before" | "card" | "nudge" | "recap"
 
@@ -36,7 +40,7 @@ const PLAY = "tee365.org/league/play"
 export interface Week { id: string; week_no: number; play_date: string; kind: "learning" | "match" | "finale"; course: string; nine: string; cancelled: boolean }
 export interface Player { userId: string; firstName: string; phone: string | null; sms: boolean }
 export interface Side { teamId: string; name: string; players: Player[] }
-export interface Match { id: string; teeTime: string; bay: number | null; home: Side; away: Side | null; week: Week; result: { status: string; home: number | null; away: number | null } | null; doorPin: string | null }
+export interface Match { id: string; teeTime: string; bay: number | null; home: Side; away: Side | null; week: Week; result: { status: string; home: number | null; away: number | null } | null; doorPin: string | null; subs?: Record<string, Player> }
 
 export interface Planned { kind: TextKind; userId: string; to: string | null; weekId: string; body: string }
 
@@ -145,6 +149,14 @@ async function loadMatches(db: SupabaseClient, leagueId: string, days: string[])
       .filter((p) => p.team_id === id)
       .map((p) => ({ userId: p.user_id, firstName: p.profiles?.first_name ?? "there", phone: p.profiles?.phone ?? null, sms: Boolean(p.profiles?.phone && p.profiles.sms_consent) })),
   })
+  // Signed subs, with the phone and text consent from their own account.
+  const { data: subRows } = ms.length
+    ? await db.from("league_subs").select("match_id, for_user_id, sub_user_id, profiles!league_subs_sub_user_id_fkey(first_name, phone, sms_consent)")
+      .in("match_id", ms.map((m) => m.id)).is("cancelled_at", null).not("signed_at", "is", null)
+    : { data: [] }
+  type SR = { match_id: string; for_user_id: string; sub_user_id: string; profiles: { first_name: string; phone: string | null; sms_consent: boolean } | null }
+  const subsFor = (matchId: string): Record<string, Player> => Object.fromEntries(((subRows ?? []) as SR[]).filter((r) => r.match_id === matchId)
+    .map((r) => [r.for_user_id, { userId: r.sub_user_id, firstName: r.profiles?.first_name ?? "there", phone: r.profiles?.phone ?? null, sms: Boolean(r.profiles?.phone && r.profiles.sms_consent) }]))
   const matches = ms.map((m) => {
     const r = Array.isArray(m.league_results) ? m.league_results[0] : m.league_results
     const res = r as { status: string; home_points: number | null; away_points: number | null } | null | undefined
@@ -153,6 +165,7 @@ async function loadMatches(db: SupabaseClient, leagueId: string, days: string[])
       home: side(m.home_team_id), away: m.away_team_id ? side(m.away_team_id) : null,
       week: wanted.find((w) => w.id === m.week_id)!,
       doorPin: pinFor(m.week_id),
+      subs: subsFor(m.id),
       result: res ? { status: res.status, home: res.home_points === null ? null : Number(res.home_points), away: res.away_points === null ? null : Number(res.away_points) } : null,
     }
   })
@@ -195,6 +208,16 @@ export async function planLeagueTexts(db: SupabaseClient, now: Date): Promise<Pl
             : kind === "nudge" ? nudgeText(m, p.firstName)
             : recapText(m, sideKey, p.firstName, places?.get(s.teamId) ?? null, next)
           out.push({ kind, userId: p.userId, to: p.sms ? p.phone : null, weekId: m.week.id, body })
+        }
+        // The subs playing for this side get the same night-before and card texts.
+        if (kind === "before" || kind === "card") {
+          for (const p of s.players) {
+            const sub = m.subs?.[p.userId]
+            if (!sub || sent.has(markOf(kind, m.week.id, sub.userId))) continue
+            const own = kind === "before" ? beforeText(m, sideKey, sub.firstName, sameDay) : cardText(m, sub.firstName)
+            const body = own.replace(`Hi ${sub.firstName}, `, `Hi ${sub.firstName}, you're subbing for ${p.firstName} (${s.name}) - `)
+            out.push({ kind, userId: sub.userId, to: sub.sms ? sub.phone : null, weekId: m.week.id, body })
+          }
         }
       }
     }

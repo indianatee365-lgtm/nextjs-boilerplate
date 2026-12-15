@@ -3,6 +3,7 @@ import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { confirmMatch, loadMatch } from "@/lib/league/matches"
 import { logEvent, logFailure, notifyOwner } from "@/lib/observability/notify"
 import { sendConfirmRequest } from "@/lib/league/texts"
+import { subTeamFor } from "@/lib/league/subs"
 
 /**
  * Score entry and confirmation for one match.
@@ -29,7 +30,8 @@ export async function POST(request: NextRequest) {
   const { data: prof } = await db.from("profiles").select("role, first_name, last_name").eq("id", user.id).single()
   const isAdmin = (prof as { role: string } | null)?.role === "admin"
   const myTeamId = view.home.players.some((p) => p.userId === user.id) ? view.home.teamId
-    : view.away?.players.some((p) => p.userId === user.id) ? view.away.teamId : null
+    : view.away?.players.some((p) => p.userId === user.id) ? view.away.teamId
+    : await subTeamFor(db, matchId, user.id)
   if (!myTeamId && !isAdmin) return NextResponse.json({ error: "You're not in this match" }, { status: 403 })
   if (view.week.cancelled) return NextResponse.json({ error: "This league night was cancelled" }, { status: 400 })
   const who = `${(prof as { first_name: string }).first_name} ${(prof as { last_name: string }).last_name}`.trim()
@@ -91,8 +93,13 @@ export async function POST(request: NextRequest) {
       } else if (c !== null) {
         return NextResponse.json({ error: `Enter ${p.name}'s scores, or mark them absent.` }, { status: 400 })
       }
-      const subName = typeof subs[p.userId] === "string" ? (subs[p.userId] as string).trim().slice(0, 60) : ""
+      let subName = typeof subs[p.userId] === "string" ? (subs[p.userId] as string).trim().slice(0, 60) : ""
       if (subName && !strokes) return NextResponse.json({ error: `Enter the sub's scores for ${p.name}, or mark them absent.` }, { status: 400 })
+      // Every sub signs in and agrees to the waiver first (the commissioner can override).
+      if (subName && view.signedSubs[p.userId]) subName = view.signedSubs[p.userId]
+      else if (subName && !isAdmin) {
+        return NextResponse.json({ error: `${subName} (sub for ${p.name}) hasn't signed in yet. Have them scan the sub code under the score card, then submit again.` }, { status: 400 })
+      }
       rows.push({ match_id: matchId, team_id: p.teamId, user_id: p.userId, strokes, sub_name: subName || null, entered_by: user.id, updated_at: new Date().toISOString() })
     }
     await db.from("league_scorecards").upsert(rows, { onConflict: "match_id,user_id" })

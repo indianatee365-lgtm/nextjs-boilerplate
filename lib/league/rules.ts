@@ -141,7 +141,8 @@ export const RULES: RuleSection[] = [
   {
     title: "Missing a week",
     rules: [
-      "You can send a sub. Subs need their own Tee365 account and must sign the waiver, because they're in the building. Subs play free.",
+      "You can send a sub. Go to tee365.org/league/sub, pick the night and send the link to whoever is filling in. They sign in (or make a free Tee365 account) and agree to the waiver, because they're in the building, and they get the door code and score card link. Subs play free.",
+      "A sub who shows up without a link: pick \"Sub played\" on the score card and they scan the code it shows. Scores can't be submitted until every sub has signed in.",
       "A sub plays at the absent player's handicap, but only gets as many strokes as it takes to bring their own round back to par. Example: subbing for a 9, a sub who shoots 46 (10 over) gets all 9 strokes; one who shoots 39 (3 over) gets 3; one who shoots par gets none. A sub's scores don't change anyone's handicap and don't count toward the low gross prize. Mark them as a sub on the score card.",
       "No sub: the absent player's match is forfeited. Their opponent still plays their round and wins all 9 points of that match. The forfeiting team can't win that night's 2 team points.",
       "Nobody shows from a team: the other team wins all 20 points, as long as they play their rounds.",

@@ -6,6 +6,8 @@ import { redirect } from "next/navigation"
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { findPlayerMatchId, loadMatch, playerMaxes } from "@/lib/league/matches"
 import { teeTimeLabel } from "@/lib/league"
+import { subMatchToday, subTeamFor } from "@/lib/league/subs"
+import { easternDateKey } from "@/lib/time/eastern"
 import ScoreEntry from "./ScoreEntry"
 import UnplayedHoles from "./UnplayedHoles"
 
@@ -23,7 +25,10 @@ export default async function LeaguePlayPage({ searchParams }: { searchParams: P
   const isAdmin = (prof as { role: string } | null)?.role === "admin"
 
   const { match } = await searchParams
-  const matchId = (isAdmin && match) ? match : await findPlayerMatchId(db, user.id)
+  // A signed sub can open the match they're subbing in (lib/league/subs.ts).
+  const subMatch = match && !isAdmin && (await subTeamFor(db, match, user.id)) ? match : null
+  const matchId = (isAdmin && match) ? match
+    : subMatch ?? (await findPlayerMatchId(db, user.id)) ?? (await subMatchToday(db, user.id, easternDateKey(new Date())))
   const view = matchId ? await loadMatch(db, matchId) : null
 
   if (!view) {
@@ -37,7 +42,8 @@ export default async function LeaguePlayPage({ searchParams }: { searchParams: P
   }
 
   const myTeamId = view.home.players.some((p) => p.userId === user.id) ? view.home.teamId
-    : view.away?.players.some((p) => p.userId === user.id) ? view.away.teamId : null
+    : view.away?.players.some((p) => p.userId === user.id) ? view.away.teamId
+    : await subTeamFor(db, view.matchId, user.id)
   const status = view.result?.status ?? null
   // The commissioner can fix anything, except his own match, which follows
   // the same rules as everyone else's.
@@ -135,7 +141,10 @@ export default async function LeaguePlayPage({ searchParams }: { searchParams: P
           holesLabel={Array.from({ length: 9 }, (_, i) => startHole + i)}
           pars={Array.from({ length: 9 }, (_, i) => view.week.holes?.[i]?.par ?? null)}
           initial={view.cards}
-          initialSubs={view.subs}
+          initialSubs={{ ...view.signedSubs, ...view.subs }}
+          signedSubs={view.signedSubs}
+          dateLabel={`on ${new Date(`${view.week.playDate}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })} at ${teeTimeLabel(view.teeTime)}`}
+          commissioner={commissioner}
           maxes={maxes}
           unplayed={view.unplayed}
           mode={mode}
@@ -143,7 +152,10 @@ export default async function LeaguePlayPage({ searchParams }: { searchParams: P
           draft={!view.result}
         />
       </div>
-      <Link href="/league/standings" className="mt-6 inline-block text-sm text-brand underline">Standings</Link>
+      <div className="mt-6 flex gap-5">
+        <Link href="/league/standings" className="text-sm text-brand underline">Standings</Link>
+        <Link href="/league/sub" className="text-sm text-brand underline">Can&apos;t make a night? Send a sub</Link>
+      </div>
     </main>
   )
 }
