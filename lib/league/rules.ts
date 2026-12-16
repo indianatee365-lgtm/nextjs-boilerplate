@@ -30,7 +30,7 @@ export const COURSE_SCHEDULE: CourseNight[] = [
   { date: "2027-01-28", course: "Arcadia Bluffs", nine: "Front 9", note: "" },
   { date: "2027-02-04", course: "Bandon Trails", nine: "Front 9", note: "" },
   { date: "2027-02-11", course: "Streamsong Blue", nine: "Back 9", note: "" },
-  { date: "2027-02-18", course: "To be picked", nine: "Front 9", note: "Course not chosen yet." },
+  { date: "2027-02-18", course: "TPC Sawgrass (DPC Sodgrass in GSPro)", nine: "Back 9", note: "Island green 17th the week before the finale." },
   { date: "2027-02-25", course: "Pebble Beach", nine: "Front 9", note: "Finale. The marquee course." },
 ]
 
