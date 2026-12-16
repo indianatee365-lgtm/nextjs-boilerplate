@@ -137,20 +137,66 @@ export default function ScoreEntry({
     post({ action: "enter", ...payload(false) })
   }
 
+  // Grid names stay short so all 9 holes fit on a phone; the full details live in the list above it.
+  const short = (n: string) => { const [f, ...r] = n.trim().split(/\s+/); return r.length ? `${f} ${r[r.length - 1][0]}.` : f }
+  const shown = (p: Player) => (status[p.userId] === "sub" ? (subName[p.userId]?.trim() || "Sub") : p.name)
+
   return (
     <div className="space-y-4">
-      <div className="overflow-x-auto rounded-xl border border-white/10">
+      <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+        <p className="text-sm font-semibold text-white">Tonight&apos;s players</p>
+        <ul className="mt-2 divide-y divide-white/5">
+          {players.map((p) => {
+            const st = status[p.userId]
+            return (
+              <li key={p.userId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium text-white">{shown(p)}</div>
+                  <div className="text-xs text-neutral-500">
+                    {p.teamName}{p.ab ? ` · ${p.ab}` : ""} &middot; hcp {Math.round(p.handicap)}
+                    {st === "sub" && <> &middot; <span className="text-amber-300">sub for {short(p.name)}</span></>}
+                    {st === "sub" && (signedSubs[p.userId]
+                      ? <> &middot; <span className="text-brand">waiver signed</span></>
+                      : <> &middot; <span className="text-amber-300">not signed in yet</span></>)}
+                  </div>
+                </div>
+                {editing && (
+                  <div className="flex items-center gap-2">
+                    <select value={st} onChange={(e) => { dirty.current = true; setStatus({ ...status, [p.userId]: e.target.value as Status }) }}
+                      aria-label={`${p.name} played, absent or sub`}
+                      className="rounded border border-white/15 bg-black/40 px-1 py-1 text-xs text-white">
+                      <option value="played">Played</option>
+                      <option value="sub">Sub played</option>
+                      <option value="absent">Absent</option>
+                    </select>
+                    {st === "sub" && !signedSubs[p.userId] && (
+                      <input value={subName[p.userId] ?? ""} onChange={(e) => { dirty.current = true; setSubName({ ...subName, [p.userId]: e.target.value }) }}
+                        placeholder="Sub's name" aria-label={`Name of sub for ${p.name}`} maxLength={60}
+                        className="w-28 rounded border border-white/15 bg-black/40 px-1 py-1 text-xs text-white" />
+                    )}
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+        {players.some((p) => status[p.userId] === "sub") && (
+          <p className="mt-1 text-[11px] text-neutral-400">A sub plays at the player&apos;s handicap, but strokes only bring them back to par for the round.</p>
+        )}
+      </div>
+
+      <div className="-mx-4 overflow-x-auto border-y border-white/10 sm:mx-0 sm:rounded-xl sm:border">
         <table className="w-full text-sm">
           <thead className="bg-white/5 text-xs text-neutral-400">
             <tr>
-              <th className="sticky left-0 z-10 bg-neutral-900 px-2 py-2 text-left">Hole</th>
-              {holesLabel.map((h) => <th key={h} className="px-1 py-2 text-center">{h}</th>)}
-              <th className="px-2 py-2 text-center">Tot</th>
+              <th className="sticky left-0 z-10 w-16 bg-neutral-900 px-2 py-2 text-left">Hole</th>
+              {holesLabel.map((h) => <th key={h} className="px-0 py-2 text-center">{h}</th>)}
+              <th className="px-1 py-2 text-center">Tot</th>
             </tr>
             {pars.some((p) => p) && (
               <tr><th className="sticky left-0 z-10 bg-neutral-900 px-2 py-1 text-left font-normal">Par</th>
-                {pars.map((p, i) => <th key={i} className="px-1 py-1 text-center font-normal">{p ?? ""}</th>)}
-                <th className="px-2 py-1 text-center font-normal">{pars.every((p) => p) ? pars.reduce((t, p) => t! + p!, 0) : ""}</th></tr>
+                {pars.map((p, i) => <th key={i} className="px-0 py-1 text-center font-normal">{p ?? ""}</th>)}
+                <th className="px-1 py-1 text-center font-normal">{pars.every((p) => p) ? pars.reduce((t, p) => t! + p!, 0) : ""}</th></tr>
             )}
           </thead>
           <tbody className="divide-y divide-white/5">
@@ -158,32 +204,9 @@ export default function ScoreEntry({
               const st = status[p.userId]
               return (
                 <tr key={p.userId} className="align-top">
-                  <td className="sticky left-0 z-10 bg-neutral-900 px-2 py-2">
-                    <div className="whitespace-nowrap font-medium text-white">{st === "sub" ? (subName[p.userId] || "Sub") : p.name}</div>
-                    <div className="text-xs text-neutral-500">
-                      {p.teamName}{p.ab ? ` · ${p.ab}` : ""} &middot; hcp {Math.round(p.handicap)}
-                      {st === "sub" && <span className="block text-amber-300">sub for {p.name}</span>}
-                    </div>
-                    {editing && (
-                      <div className="mt-1 space-y-1">
-                        <select value={st} onChange={(e) => { dirty.current = true; setStatus({ ...status, [p.userId]: e.target.value as Status }) }}
-                          aria-label={`${p.name} played, absent or sub`}
-                          className="rounded border border-white/15 bg-black/40 px-1 py-1 text-xs text-white">
-                          <option value="played">Played</option>
-                          <option value="sub">Sub played</option>
-                          <option value="absent">Absent</option>
-                        </select>
-                        {st === "sub" && (
-                          <input value={subName[p.userId] ?? ""} onChange={(e) => { dirty.current = true; setSubName({ ...subName, [p.userId]: e.target.value }) }}
-                            placeholder="Sub's name" aria-label={`Name of sub for ${p.name}`} maxLength={60}
-                            className="block w-28 rounded border border-white/15 bg-black/40 px-1 py-1 text-xs text-white" />
-                        )}
-                        {st === "sub" && (signedSubs[p.userId]
-                          ? <span className="block text-[11px] text-brand">Waiver signed</span>
-                          : <span className="block text-[11px] text-amber-300">Not signed in yet (see below)</span>)}
-                        {st === "sub" && <span className="block max-w-[8rem] text-[11px] leading-tight text-neutral-400">Strokes only bring a sub back to par for the round.</span>}
-                      </div>
-                    )}
+                  <td className="sticky left-0 z-10 w-16 max-w-[4.5rem] bg-neutral-900 px-2 py-2">
+                    <div className={`truncate text-xs font-medium ${st === "sub" ? "text-amber-300" : "text-white"}`}>{short(shown(p))}</div>
+                    <div className="text-[10px] text-neutral-500">{st === "sub" ? "sub" : p.ab ?? ""}</div>
                   </td>
                   {st === "absent"
                     ? <td colSpan={10} className="px-2 py-4 text-center text-xs text-neutral-500">Absent</td>
@@ -191,10 +214,10 @@ export default function ScoreEntry({
                       const max = maxes[p.userId]?.[i]
                       const over = Boolean(max && Number(v) > max)
                       if (unplayed.includes(i)) {
-                        return <td key={i} className="px-0.5 py-2 text-center text-[10px] text-amber-300/80">bay</td>
+                        return <td key={i} className="px-px py-2 text-center text-[10px] text-amber-300/80">bay</td>
                       }
                       return (
-                        <td key={i} className="px-0.5 py-2 text-center">
+                        <td key={i} className="px-px py-2 text-center">
                           {editing ? (
                             <input inputMode="numeric" pattern="[0-9]*" maxLength={2} value={v} aria-label={`${p.name} hole ${holesLabel[i]}`}
                               onChange={(e) => {
@@ -202,15 +225,15 @@ export default function ScoreEntry({
                                 const next = [...cards[p.userId]]; next[i] = e.target.value.replace(/\D/g, "").slice(0, 2)
                                 setCards({ ...cards, [p.userId]: next })
                               }}
-                              className={`h-11 w-9 rounded-md border bg-black/30 text-center text-base text-white ${over ? "border-amber-400" : "border-white/15"}`} />
-                          ) : <span className="block w-9 text-white">{v}</span>}
+                              className={`h-10 w-[30px] rounded-md border bg-black/30 text-center text-base text-white ${over ? "border-amber-400" : "border-white/15"}`} />
+                          ) : <span className="block w-[30px] text-white">{v}</span>}
                           <span className={`block text-[10px] leading-4 ${over ? "text-amber-300" : "text-neutral-600"}`}>
-                            {over ? `= ${max}` : max ? `≤${max}` : ""}
+                            {over ? `=${max}` : max ? `≤${max}` : ""}
                           </span>
                         </td>
                       )
                     })}
-                  {st !== "absent" && <td className="px-2 py-2 text-center font-semibold text-white">{total(p.userId) || ""}</td>}
+                  {st !== "absent" && <td className="px-1 py-2 text-center font-semibold text-white">{total(p.userId) || ""}</td>}
                 </tr>
               )
             })}
