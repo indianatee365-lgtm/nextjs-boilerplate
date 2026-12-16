@@ -26,7 +26,7 @@ export interface CourseNight {
 export const COURSE_SCHEDULE: CourseNight[] = [
   { date: "2027-01-07", course: "Payne's Valley", nine: "Front 9", note: "Learning week. Wide and forgiving." },
   { date: "2027-01-14", course: "Mammoth Dunes", nine: "Front 9", note: "Learning week. Huge fairways." },
-  { date: "2027-01-21", course: "St Andrews (Old Course)", nine: "Front 9", note: "First A/B match week." },
+  { date: "2027-01-21", course: "Royal Portrush (DPC Portrush in GSPro)", nine: "Front 9", note: "First A/B match week. Open Championship links." },
   { date: "2027-01-28", course: "Arcadia Bluffs", nine: "Front 9", note: "" },
   { date: "2027-02-04", course: "Bandon Trails", nine: "Front 9", note: "" },
   { date: "2027-02-11", course: "Streamsong Blue", nine: "Back 9", note: "" },
