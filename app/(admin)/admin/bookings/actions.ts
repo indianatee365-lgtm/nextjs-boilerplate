@@ -883,3 +883,50 @@ export async function setLeftMess(bookingId: string, leftMess: boolean) {
     `booking=${bookingId} user=${b.user_id} by=${user.id}`)
   revalidatePath("/admin/bookings")
 }
+
+// "Send door code now" in the booking popup: mint the door code for a booking
+// that is about to start or already running and has none, and text it to the
+// customer, without moving the booking. Added 2026-12-19 after a Bay 4
+// customer on site got no code (the booking had been moved by hand outside
+// the reminders cron window) and Jerrod had to unlock the door for him.
+// Uses the same mint path as an admin move (reissueBookingAccessForNewWindow),
+// which only mints inside 15 minutes of the start and texts the customer.
+export async function issueDoorCodeNow(bookingId: string): Promise<string> {
+  const supabase = await createClient()
+  const serviceClient = await createServiceClient()
+
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error("Unauthorized")
+  const { data: profile } = await serviceClient
+    .from("profiles").select("role").eq("id", user.id).single()
+  if ((profile as { role: string } | null)?.role !== "admin") throw new Error("Forbidden")
+
+  const { data } = await serviceClient
+    .from("bookings")
+    .select("id, status, starts_at, ends_at, parent_booking_id, event_id, access_code")
+    .eq("id", bookingId)
+    .single()
+  const b = data as {
+    id: string; status: string; starts_at: string; ends_at: string
+    parent_booking_id: string | null; event_id: string | null; access_code: string | null
+  } | null
+  if (!b) throw new Error("Booking not found")
+  if (b.access_code) return b.access_code
+  if (b.status !== "confirmed") throw new Error("Only a confirmed booking can get a door code.")
+  if (b.event_id) throw new Error("This bay is part of a private event; its door code comes from the event.")
+  if (b.parent_booking_id) throw new Error("This is the second bay of a two-bay booking. Send the code from the first bay.")
+  if (new Date(b.ends_at).getTime() <= Date.now()) throw new Error("This booking has already ended.")
+  if (new Date(b.starts_at).getTime() - Date.now() > 15 * 60000) {
+    throw new Error("The code goes out on its own 15 minutes before the start. Try again inside that window.")
+  }
+
+  await reissueBookingAccessForNewWindow(serviceClient, bookingId)
+
+  const { data: after } = await serviceClient.from("bookings").select("access_code").eq("id", bookingId).single()
+  const code = (after as { access_code: string | null } | null)?.access_code ?? null
+  await logEvent(serviceClient, "booking-door-code-admin-issue",
+    `booking=${bookingId} by=${user.id} result=${code ? "issued" : "none"}`)
+  revalidatePath("/admin/bookings")
+  if (!code) throw new Error("No code was issued. The customer may have texts turned off or no phone on file. Check UniFi Access.")
+  return code
+}

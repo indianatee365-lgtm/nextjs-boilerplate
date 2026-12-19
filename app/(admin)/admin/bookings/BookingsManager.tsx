@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { ChevronLeft, ChevronRight, X, Lock, CalendarRange, ArrowUpRight, Plus } from "lucide-react"
 import CallCustomerButton from "@/components/admin/CallCustomerButton"
-import { cancelBooking, blockTime, confirmBookingManually, rescheduleBooking, removeBlockedTime, updateBlockedTime, createManualBooking, sendBookingSms, extendBookingComp, setLeftMess } from "./actions"
+import { cancelBooking, blockTime, confirmBookingManually, rescheduleBooking, removeBlockedTime, updateBlockedTime, createManualBooking, sendBookingSms, extendBookingComp, setLeftMess, issueDoorCodeNow } from "./actions"
 import RefundControl from "./RefundControl"
 import { withSenderId } from "@/lib/telnyx/sender-id"
 
@@ -226,6 +226,7 @@ export default function BookingsManager({
     setSmsNote(null)
     setExtendError(null)
     setMoveForm(detailBooking ? { bayId: detailBooking.bays?.id ?? "", slot: etStartSlot(detailBooking.starts_at) } : null)
+    setIssuedCode(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detailBooking?.id])
   // "Change time" in the booking popup: pick a bay and start time and move it.
@@ -233,6 +234,8 @@ export default function BookingsManager({
   // touch-friendly way to move a booking (Jerrod 2026-12-19, two days in a row
   // he could not drag a booking on site). Same server action as a drop.
   const [moveForm, setMoveForm] = useState<{ bayId: string; slot: number } | null>(null)
+  // Code minted from the popup's "Send door code now", shown until refresh catches up.
+  const [issuedCode, setIssuedCode] = useState<string | null>(null)
   const [justDragged, setJustDragged] = useState(false)
   const [blockForm, setBlockForm] = useState({
     bayId: "" as string | null,
@@ -1327,10 +1330,31 @@ export default function BookingsManager({
                   <span className="text-white">{fullDateTime(detailBooking.paid_at)}</span>
                 </div>
               )}
-              {detailBooking.access_code && (
+              {(detailBooking.access_code || issuedCode) ? (
                 <div className="flex justify-between">
                   <span className="text-neutral-500">Access code</span>
-                  <span className="font-mono text-white">{detailBooking.access_code}</span>
+                  <span className="font-mono text-white">{detailBooking.access_code ?? issuedCode}</span>
+                </div>
+              ) : detailBooking.status === "confirmed" && new Date(detailBooking.ends_at).getTime() > nowMs && !detailBooking.parent_booking_id && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-neutral-500">Access code</span>
+                  <button
+                    onClick={() => {
+                      if (!confirm("Create a door code for this booking now and text it to the customer?")) return
+                      startTransition(async () => {
+                        try {
+                          setIssuedCode(await issueDoorCodeNow(detailBooking.id))
+                          router.refresh()
+                        } catch (err) {
+                          alert(err instanceof Error ? err.message : "Could not create a door code.")
+                        }
+                      })
+                    }}
+                    disabled={isPending}
+                    className="rounded border border-brand/50 bg-brand/20 px-2 py-1 text-xs font-medium text-brand hover:bg-brand/30 disabled:opacity-50"
+                  >
+                    Send door code now
+                  </button>
                 </div>
               )}
               {detailBooking.created_at && (
