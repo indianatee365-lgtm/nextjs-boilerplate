@@ -75,6 +75,14 @@ function slotToHourMinute(slot: number): { hour: number; minute: number } {
   return { hour: Math.floor(slot / 2), minute: (slot % 2) * 30 }
 }
 
+// Booking start as a 30-minute ET slot, for the popup's "Change time" picker.
+function etStartSlot(iso: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Indiana/Indianapolis", hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(new Date(iso))
+  const h = Number(parts.find((p) => p.type === "hour")?.value ?? 0)
+  const m = Number(parts.find((p) => p.type === "minute")?.value ?? 0)
+  return h * 2 + (m >= 30 ? 1 : 0)
+}
+
 function slotLabel(slot: number): string {
   const { hour, minute } = slotToHourMinute(slot)
   const h12 = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour
@@ -217,7 +225,14 @@ export default function BookingsManager({
     setSmsBody(smsIntro("Sir"))
     setSmsNote(null)
     setExtendError(null)
+    setMoveForm(detailBooking ? { bayId: detailBooking.bays?.id ?? "", slot: etStartSlot(detailBooking.starts_at) } : null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detailBooking?.id])
+  // "Change time" in the booking popup: pick a bay and start time and move it.
+  // Native drag and drop does not work on a phone or tablet, so this is the
+  // touch-friendly way to move a booking (Jerrod 2026-12-19, two days in a row
+  // he could not drag a booking on site). Same server action as a drop.
+  const [moveForm, setMoveForm] = useState<{ bayId: string; slot: number } | null>(null)
   const [justDragged, setJustDragged] = useState(false)
   const [blockForm, setBlockForm] = useState({
     bayId: "" as string | null,
@@ -328,6 +343,30 @@ export default function BookingsManager({
     startTransition(async () => {
       try {
         await rescheduleBooking(booking.id, bay.id, booking.starts_at)
+        setDetailBooking(null)
+        router.refresh()
+      } catch (err) {
+        alert(err instanceof Error ? err.message : "Could not move that booking.")
+      }
+    })
+  }
+
+  function moveToChosenTime(booking: Booking) {
+    if (!moveForm) return
+    const bay = bays.find((x) => x.id === moveForm.bayId)
+    if (!bay) return
+    const dateKey = etDateKey(new Date(booking.starts_at))
+    const { hour, minute } = slotToHourMinute(moveForm.slot)
+    const startsAt = new Date(`${dateKey}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00`)
+    if (startsAt.getTime() === new Date(booking.starts_at).getTime() && bay.id === booking.bays?.id) return
+    const when = startsAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Indiana/Indianapolis" })
+    const msg = groupPartner(booking.id)
+      ? `This is a two-bay booking, so both bays move. This one goes to ${bay.name} at ${when} and the other lands in the bay next to it. Price stays the same and the customer will be texted/emailed. Move both?`
+      : `Move this booking to ${bay.name} at ${when}? Price stays the same and the customer will be texted/emailed the new time.`
+    if (!confirm(msg)) return
+    startTransition(async () => {
+      try {
+        await rescheduleBooking(booking.id, bay.id, startsAt.toISOString())
         setDetailBooking(null)
         router.refresh()
       } catch (err) {
@@ -1154,6 +1193,40 @@ export default function BookingsManager({
                         {bay.name}
                       </button>
                     ))}
+                  </div>
+                </div>
+              )}
+              {detailBooking.status !== "cancelled" && new Date(detailBooking.ends_at).getTime() > nowMs && moveForm && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-neutral-500">Change time</span>
+                  <div className="flex flex-wrap items-center justify-end gap-1">
+                    <select
+                      value={moveForm.bayId}
+                      onChange={(e) => setMoveForm((f) => (f ? { ...f, bayId: e.target.value } : f))}
+                      className="rounded border border-white/15 bg-[#0a0a0a] px-1.5 py-1 text-xs text-neutral-200"
+                      aria-label="Bay"
+                    >
+                      {bays.map((bay) => (
+                        <option key={bay.id} value={bay.id}>{bay.name}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={moveForm.slot}
+                      onChange={(e) => setMoveForm((f) => (f ? { ...f, slot: Number(e.target.value) } : f))}
+                      className="rounded border border-white/15 bg-[#0a0a0a] px-1.5 py-1 text-xs text-neutral-200"
+                      aria-label="Start time"
+                    >
+                      {SLOTS.map((slot) => (
+                        <option key={slot} value={slot}>{slotLabel(slot)}</option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() => moveToChosenTime(detailBooking)}
+                      disabled={isPending}
+                      className="rounded border border-brand/50 bg-brand/20 px-2 py-1 text-xs font-medium text-brand hover:bg-brand/30 disabled:opacity-50"
+                    >
+                      Move
+                    </button>
                   </div>
                 </div>
               )}
