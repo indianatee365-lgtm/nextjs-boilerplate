@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { ChevronLeft, ChevronRight, X, Lock, CalendarRange, ArrowUpRight, Plus } from "lucide-react"
 import CallCustomerButton from "@/components/admin/CallCustomerButton"
-import { cancelBooking, blockTime, confirmBookingManually, rescheduleBooking, removeBlockedTime, updateBlockedTime, createManualBooking, sendBookingSms, extendBookingComp, setLeftMess, issueDoorCodeNow } from "./actions"
+import { cancelBooking, blockTime, confirmBookingManually, rescheduleBooking, removeBlockedTime, updateBlockedTime, createManualBooking, sendBookingSms, extendBookingComp, endBookingNow, setLeftMess, issueDoorCodeNow } from "./actions"
 import RefundControl from "./RefundControl"
 import { withSenderId } from "@/lib/telnyx/sender-id"
 
@@ -193,6 +193,7 @@ export default function BookingsManager({
   const [smsBody, setSmsBody] = useState("")
   const [smsNote, setSmsNote] = useState<{ ok: boolean; text: string } | null>(null)
   const [extendError, setExtendError] = useState<string | null>(null)
+  const [endError, setEndError] = useState<string | null>(null)
   const [messError, setMessError] = useState<string | null>(null)
   const [blocking, setBlocking] = useState(false)
   // Staff-created booking, for the caller who does not text and will not use
@@ -291,6 +292,28 @@ export default function BookingsManager({
         router.refresh()
       } catch (err) {
         setExtendError(err instanceof Error ? err.message : "Could not extend")
+      }
+    })
+  }
+
+  function handleEndNow(b: Booking) {
+    setEndError(null)
+    const name = b.profiles?.first_name ?? "the customer"
+    const bay = b.bays?.name ?? "this bay"
+    const partner = groupPartner(b.id)
+    const msg =
+      `End ${name}'s session on ${bay} now?\n\n` +
+      `GSPro closes within about a minute. No refund, no text or email to the customer.` +
+      (partner ? `\n\nOnly ${bay} ends. ${partner.bays?.name ?? "The other bay"} keeps going.` : "") +
+      `\n\nUndo: use +15/30/60 min under Extend booking.`
+    if (!confirm(msg)) return
+    startTransition(async () => {
+      try {
+        await endBookingNow(b.id)
+        setDetailBooking(null)
+        router.refresh()
+      } catch (err) {
+        setEndError(err instanceof Error ? err.message : "Could not end the session")
       }
     })
   }
@@ -1436,6 +1459,25 @@ export default function BookingsManager({
                   </div>
                   {extendError && <p className="mt-2 text-xs text-red-400">{extendError}</p>}
                 </div>
+
+                {detailBooking.status === "confirmed" &&
+                  new Date(detailBooking.starts_at).getTime() <= Date.now() &&
+                  new Date(detailBooking.ends_at).getTime() > Date.now() && (
+                  <div>
+                    <div className="mb-2 flex items-baseline justify-between">
+                      <span className="text-sm font-medium text-white">End session now</span>
+                      <span className="text-xs text-neutral-500">No refund, no message</span>
+                    </div>
+                    <button
+                      disabled={isPending}
+                      onClick={() => handleEndNow(detailBooking)}
+                      className="w-full rounded-lg border border-red-500/30 bg-red-500/10 py-2 text-sm text-red-200 transition hover:border-red-500/60 hover:bg-red-500/20 hover:text-white disabled:opacity-50"
+                    >
+                      End now
+                    </button>
+                    {endError && <p className="mt-2 text-xs text-red-400">{endError}</p>}
+                  </div>
+                )}
 
                 <div>
                   <div className="mb-2 flex items-baseline justify-between">

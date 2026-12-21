@@ -765,6 +765,63 @@ export async function extendBookingComp(bookingId: string, minutes: number) {
   await extendBookingAccessToCurrentEnd(serviceClient, bookingId)
 }
 
+// "End now" for a session the customer walked away from (2026-12-21: Jerrod
+// comped a Bay 2 customer an extra hour, they left, and Cancel was the only
+// button, which refunds and messages them). Moves ends_at to now and nothing
+// else: the bay ends the session on its next sync (it follows ends_at), no
+// money moves, no text or email goes out. The door code is left for the
+// revoke-access cron (ends_at + 75 min, same as every booking), because a
+// two-bay booking shares one code and undo (comp extend) should keep working.
+// Ends only this bay of a two-bay booking. Old end time goes to the event log
+// so it can be put back exactly.
+export async function endBookingNow(bookingId: string) {
+  const supabase = await createClient()
+  const serviceClient = await createServiceClient()
+
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error("Unauthorized")
+  const { data: profile } = await serviceClient
+    .from("profiles").select("role").eq("id", user.id).single()
+  if ((profile as { role: string } | null)?.role !== "admin") throw new Error("Forbidden")
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: booking } = await (serviceClient as any)
+    .from("bookings")
+    .select("id, status, starts_at, ends_at, event_id, bays(name)")
+    .eq("id", bookingId)
+    .single()
+
+  if (!booking) throw new Error("Booking not found")
+  if (booking.status !== "confirmed") throw new Error("Only a confirmed booking can be ended")
+  if (booking.event_id) throw new Error("This is a private event booking; end it from the event page")
+
+  const now = new Date()
+  if (new Date(booking.starts_at) > now) throw new Error("This booking hasn't started yet")
+  if (new Date(booking.ends_at) <= now) throw new Error("This booking has already ended")
+
+  // Guarded on the old ends_at so a comp extend landing at the same moment
+  // can't be silently overwritten.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: updated, error } = await (serviceClient as any)
+    .from("bookings")
+    .update({ ends_at: now.toISOString() })
+    .eq("id", bookingId)
+    .eq("status", "confirmed")
+    .eq("ends_at", booking.ends_at)
+    .select("id")
+  if (error) throw new Error("Failed to end booking")
+  if (!updated?.length) throw new Error("The booking changed while you were looking at it. Refresh and try again.")
+
+  await logEvent(
+    serviceClient,
+    "booking-ended-early",
+    `booking=${bookingId} bay=${booking.bays?.name ?? "?"} old_ends_at=${booking.ends_at} new_ends_at=${now.toISOString()} by=${user.id}`,
+  )
+
+  revalidatePath("/admin/bookings")
+  revalidatePath("/admin/bays")
+}
+
 // Refund money kept on a booking that is already cancelled. Until 2026-10-26
 // the only refund in admin was the one built into Cancel, so a booking that
 // was cancelled without one (a customer's late cancel forfeited by the rules,
