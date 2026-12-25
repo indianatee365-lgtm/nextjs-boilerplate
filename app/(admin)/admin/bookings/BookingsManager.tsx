@@ -1320,13 +1320,13 @@ export default function BookingsManager({
               )}
               {!!detailBooking.credit_discount && (
                 <div className="flex justify-between">
-                  <span className="text-neutral-500">Hour credit ({detailBooking.credit_hours_applied}h)</span>
+                  <Link href={`/admin/bookings/${detailBooking.id}/paid-with`} className="text-neutral-500 underline decoration-dotted hover:text-brand">Hour credit ({detailBooking.credit_hours_applied}h), see sale</Link>
                   <span className="text-red-400">-{money(detailBooking.credit_discount)}</span>
                 </div>
               )}
               {!!detailBooking.gift_card_applied && (
                 <div className="flex justify-between">
-                  <span className="text-neutral-500">Gift card applied</span>
+                  <Link href={`/admin/bookings/${detailBooking.id}/paid-with`} className="text-neutral-500 underline decoration-dotted hover:text-brand">Gift card applied, see sale</Link>
                   <span className="text-red-400">-{money(detailBooking.gift_card_applied)}</span>
                 </div>
               )}
