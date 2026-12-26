@@ -3,6 +3,17 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { logEvent } from "@/lib/observability/notify"
 import { revalidatePath } from "next/cache"
+import { syncPhoneAgent } from "@/lib/campaigns/phone"
+
+// The phone agent's prompt carries a rate table (lib/campaigns/phone.ts). Push
+// it right after a price change; the 15-minute cron is the backstop.
+async function pushRatesToPhoneAgent() {
+  try {
+    await syncPhoneAgent()
+  } catch {
+    // never block a price save on Vapi
+  }
+}
 
 // Prices are money, and five separate call sites read this table live
 // (availability, lib/bookings/create, extend, reschedule, account actions), so
@@ -93,6 +104,7 @@ export async function updatePricing(edits: Record<string, string>) {
 
   revalidatePath("/admin/pricing")
   revalidatePath("/book")
+  await pushRatesToPhoneAgent()
   return { changed: changes.length }
 }
 
@@ -143,5 +155,6 @@ export async function revertPricingToStandard() {
 
   revalidatePath("/admin/pricing")
   revalidatePath("/book")
+  await pushRatesToPhoneAgent()
   return { changed: changed.length }
 }
