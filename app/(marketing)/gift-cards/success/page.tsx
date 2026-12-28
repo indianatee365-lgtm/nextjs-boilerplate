@@ -5,6 +5,7 @@ import Stripe from "stripe"
 import { createServiceClient } from "@/lib/supabase/server"
 import { randomBytes } from "crypto"
 import { bonusRulesText } from "@/lib/campaigns/gift-bonus"
+import { GaPurchase } from "@/app/components/GaPurchase"
 
 function getStripe() {
   return new Stripe(process.env.STRIPE_SECRET_KEY!, {
@@ -75,6 +76,8 @@ export default async function GiftCardSuccessPage({
 
   return (
     <main className="mx-auto max-w-lg px-4 py-16 text-center">
+      {/* What the card was actually charged, from Stripe. */}
+      <GaPurchase transactionId={pi.id} value={pi.amount / 100} itemName="Gift card" itemCategory="gift_card" />
       <div className="rounded-2xl border border-green-500/30 bg-green-500/10 px-8 py-10 mb-6">
         <p className="text-4xl mb-4">🎁</p>
         <h1 className="text-2xl font-bold text-white mb-2">{arrives ? "Gift card scheduled!" : "Gift card sent!"}</h1>

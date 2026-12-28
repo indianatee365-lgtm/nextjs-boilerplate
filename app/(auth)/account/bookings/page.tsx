@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import Link from "next/link"
 import { mergeGroupedBookings } from "@/lib/bookings/group-display"
 import { CancelBookingButton } from "./CancelBookingButton"
+import { GaPurchase } from "@/app/components/GaPurchase"
 
 export const metadata = { title: "My Bookings | Tee365" }
 
@@ -20,7 +21,7 @@ export default async function BookingsPage({
 
   const { data: bookings } = await serviceClient
     .from("bookings")
-    .select("id, starts_at, ends_at, duration_minutes, status, total, access_code, parent_booking_id, bays(name)")
+    .select("id, starts_at, ends_at, duration_minutes, status, total, access_code, parent_booking_id, created_at, bays(name)")
     .eq("user_id", user.id)
     .order("starts_at", { ascending: false })
     .limit(50)
@@ -30,6 +31,26 @@ export default async function BookingsPage({
   const merged = mergeGroupedBookings(bookings ?? [])
   const upcoming = merged.filter((b) => new Date(b.starts_at) >= now && b.status !== "cancelled")
   const past = merged.filter((b) => new Date(b.starts_at) < now || b.status === "cancelled")
+
+  // Google Ads conversion (see app/components/GaPurchase.tsx). Every booking
+  // path lands here with ?confirmed=<id>: card, pack hours, gift card. Only
+  // this customer's own booking, not cancelled, made in the last 6 hours (so
+  // an old bookmarked link never counts). A two-bay booking is one sale: the
+  // parent row plus its child rows. Value = total, which for a new booking is
+  // what the card was charged ($0 when hours or a gift card covered it).
+  const justBooked = confirmed
+    ? (bookings ?? []).filter((b) => b.id === confirmed || b.parent_booking_id === confirmed)
+    : []
+  const purchase =
+    justBooked.some((b) => b.id === confirmed) &&
+    justBooked.every((b) => b.status !== "cancelled") &&
+    now.getTime() - new Date(justBooked.find((b) => b.id === confirmed)!.created_at).getTime() < 6 * 60 * 60 * 1000
+      ? {
+          id: confirmed!,
+          value: justBooked.reduce((sum, b) => sum + (Number(b.total) || 0), 0),
+          hours: (justBooked.find((b) => b.id === confirmed)!.duration_minutes ?? 0) / 60,
+        }
+      : null
 
   function BookingCard({ b, isUpcoming }: { b: (typeof merged)[number]; isUpcoming: boolean }) {
     const start = new Date(b.starts_at)
@@ -82,6 +103,15 @@ export default async function BookingsPage({
         <Link href="/account" className="text-sm text-neutral-400 hover:text-white">← Account</Link>
         <h1 className="text-2xl font-semibold text-white">My Bookings</h1>
       </div>
+
+      {purchase && (
+        <GaPurchase
+          transactionId={purchase.id}
+          value={purchase.value}
+          itemName={`Bay booking ${purchase.hours} hr`}
+          itemCategory="booking"
+        />
+      )}
 
       {confirmed && (
         <div className="mb-6 rounded-xl border border-green-500/30 bg-green-500/10 px-4 py-4">
