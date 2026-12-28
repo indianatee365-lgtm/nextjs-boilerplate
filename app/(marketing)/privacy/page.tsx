@@ -10,7 +10,7 @@ export default function PrivacyPage() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-16">
       <h1 className="text-3xl font-bold text-white mb-2">Privacy Policy</h1>
-      <p className="text-sm text-neutral-500 mb-10">Last updated: December 15, 2026</p>
+      <p className="text-sm text-neutral-500 mb-10">Last updated: December 28, 2026</p>
 
       <div className="prose prose-invert prose-sm max-w-none space-y-8 text-neutral-300">
 
@@ -117,6 +117,12 @@ export default function PrivacyPage() {
               and admin pages. Payment details are entered directly into Stripe&apos;s secure form and are never visible to these tools.
             </li>
             <li><strong>Vercel Web Analytics</strong> (Vercel) counts page views without using cookies.</li>
+            <li>
+              <strong>Ad tracking.</strong> If you reach our site by clicking one of our ads (for example on Google, Facebook, Instagram or
+              TikTok), we save which ad link you came from in a cookie on your device for up to 90 days and note it with any booking or
+              purchase you make, so we can tell which ads lead to bookings. Google Analytics also tells Google Ads when a booking came from
+              one of our Google ads. We do not send your booking details to Facebook, Instagram or TikTok.
+            </li>
           </ul>
           <p className="mt-3">
             These tools may collect your device type, browser, approximate location (city level, based on your IP address), the pages you

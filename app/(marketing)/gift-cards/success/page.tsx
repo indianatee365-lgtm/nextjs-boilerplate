@@ -6,6 +6,7 @@ import { createServiceClient } from "@/lib/supabase/server"
 import { randomBytes } from "crypto"
 import { bonusRulesText } from "@/lib/campaigns/gift-bonus"
 import { GaPurchase } from "@/app/components/GaPurchase"
+import { recordSale } from "@/lib/attribution"
 
 function getStripe() {
   return new Stripe(process.env.STRIPE_SECRET_KEY!, {
@@ -43,6 +44,8 @@ export default async function GiftCardSuccessPage({
   const bonusRules = bonusRulesText(pi.metadata as Record<string, string>)
   const bonusEmail = bonusTo !== "gift" && senderEmail ? senderEmail : recipientEmail
   const stripePaymentId = pi.id
+  // Which ad (if any) led to it, for /admin/ad-returns. Never throws.
+  await recordSale({ kind: "gift_card", ref: pi.id })
 
   const supabase = await createServiceClient()
 

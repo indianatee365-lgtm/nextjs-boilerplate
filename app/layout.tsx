@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { GoogleAnalytics } from "@next/third-parties/google";
 import { Analytics } from "@vercel/analytics/next";
 import { Clarity } from "@/app/components/Clarity";
+import { AdSource } from "@/app/components/AdSource";
 
 const LOCAL_BUSINESS_SCHEMA = {
   "@context": "https://schema.org",
@@ -94,6 +95,7 @@ export default async function RootLayout({
         <div className="pointer-events-none fixed -top-40 left-1/2 h-[600px] w-[600px] -translate-x-1/2 rounded-full blur-3xl opacity-20" style={{ backgroundColor: "var(--brandGlow)", willChange: "transform" }} />
         {children}
         <Analytics />
+        <AdSource />
         {process.env.NEXT_PUBLIC_CLARITY_ID && (
           <Clarity projectId={process.env.NEXT_PUBLIC_CLARITY_ID} nonce={nonce} />
         )}

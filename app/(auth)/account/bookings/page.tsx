@@ -4,6 +4,7 @@ import Link from "next/link"
 import { mergeGroupedBookings } from "@/lib/bookings/group-display"
 import { CancelBookingButton } from "./CancelBookingButton"
 import { GaPurchase } from "@/app/components/GaPurchase"
+import { recordSale } from "@/lib/attribution"
 
 export const metadata = { title: "My Bookings | Tee365" }
 
@@ -51,6 +52,8 @@ export default async function BookingsPage({
           hours: (justBooked.find((b) => b.id === confirmed)!.duration_minutes ?? 0) / 60,
         }
       : null
+  // Which ad (if any) led to it, for /admin/ad-returns. Never throws.
+  if (purchase) await recordSale({ kind: "booking", ref: purchase.id, userId: user.id })
 
   function BookingCard({ b, isUpcoming }: { b: (typeof merged)[number]; isUpcoming: boolean }) {
     const start = new Date(b.starts_at)

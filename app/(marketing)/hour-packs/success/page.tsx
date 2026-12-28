@@ -4,6 +4,7 @@ import Link from "next/link"
 import Stripe from "stripe"
 import { findPack } from "@/lib/hour-packs/packs"
 import { GaPurchase } from "@/app/components/GaPurchase"
+import { recordSale } from "@/lib/attribution"
 
 function getStripe() {
   return new Stripe(process.env.STRIPE_SECRET_KEY!, {
@@ -33,6 +34,8 @@ export default async function HourPackSuccessPage({
   const pack = findPack(pi.metadata.packId)
   const hours = pack?.hours ?? 0
   const { mode, userId, recipientName, recipientEmail, deliverOn, buyerEmail } = pi.metadata
+  // Which ad (if any) led to it, for /admin/ad-returns. Never throws.
+  await recordSale({ kind: "hour_pack", ref: pi.id, userId: userId || null })
   const arrives = mode === "gift" && deliverOn ? `${deliverDateLabel(deliverOn)} at ${GIFT_DELIVER_TIME_LABEL} Eastern` : null
 
   return (
