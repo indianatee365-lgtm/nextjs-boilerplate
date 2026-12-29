@@ -94,6 +94,23 @@ export default async function AdminUserDetailPage({
   const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Indiana/Indianapolis" })
   const fmtWhen = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Indiana/Indianapolis" })
 
+  // Membership card (replaced the old Role card 2026-12-29: role only ever said
+  // "user" or "admin"). Current plan first, then a past one, then nothing.
+  type MemberRow = { status: string | null; plan_type: string | null; founder_number: number | null; cancellation_requested_at: string | null; membership_plans: { display_name: string | null; name: string | null } | { display_name: string | null; name: string | null }[] | null }
+  const memberRows = (memberships ?? []) as unknown as MemberRow[]
+  const planName = (m: MemberRow) => {
+    const plan = Array.isArray(m.membership_plans) ? m.membership_plans[0] : m.membership_plans
+    const raw = plan?.display_name || plan?.name || m.plan_type || "Member"
+    return raw.charAt(0).toUpperCase() + raw.slice(1)
+  }
+  const currentMember = memberRows.find((m) => m.status === "active" || m.status === "trialing" || m.status === "past_due")
+  const pastMember = memberRows.find((m) => m.status === "cancelled" || m.status === "canceled")
+  const memberStatus = currentMember
+    ? `${planName(currentMember)}${currentMember.founder_number ? ` #${currentMember.founder_number}` : ""}${currentMember.status === "past_due" ? " (payment past due)" : currentMember.cancellation_requested_at ? " (cancelling)" : ""}${t.role === "admin" ? " · Admin" : ""}`
+    : pastMember
+      ? `Former ${planName(pastMember)}${t.role === "admin" ? " · Admin" : ""}`
+      : t.role === "admin" ? "Admin" : "Not a member"
+
   return (
     <main className="mx-auto max-w-4xl px-4 py-8">
       <Link href="/admin/users" className="text-xs text-neutral-400 hover:text-white">← Back to users</Link>
@@ -122,7 +139,7 @@ export default async function AdminUserDetailPage({
       <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
         <Field label="Email" value={targetEmail} />
         <Field label="Phone" value={t.phone ?? "N/A"} />
-        <Field label="Role" value={t.role ?? "user"} />
+        <Field label="Membership" value={memberStatus} />
         <Field label="Joined" value={new Date(t.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Indiana/Indianapolis" })} />
         <Field label="SMS consent" value={t.sms_consent ? "Yes" : "No"} />
         <Field label="Stripe customer" value={t.stripe_customer_id ?? "N/A"} />
