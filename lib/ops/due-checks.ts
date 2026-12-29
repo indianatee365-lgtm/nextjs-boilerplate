@@ -117,4 +117,36 @@ const leagueMilestones: DueCheck = async (db, now) => {
   return out
 }
 
-export const DUE_CHECKS: DueCheck[] = [leagueAnnouncements, leagueMilestones]
+
+/**
+ * Fixed-date business deadlines (taxes, filings). Texts from `warnFrom` until
+ * the deadline is marked done or `stopAfter` passes. Mark one done by adding
+ * an admin_logs row with event `deadline-done-<id>` (Claude does this when
+ * Jerrod says it is handled).
+ *
+ * Added 2026-12-29 with the monthly bookkeeping close: 1099s for 2026
+ * payments are the first one. Payee list + amounts: ledger "1099 list" sheet
+ * (vault projects/tee365/ledger). Threshold for 2026 payments is $2,000.
+ */
+const DEADLINES = [
+  {
+    id: "1099s-2026",
+    warnFrom: "2027-01-25",
+    due: "2027-02-01",
+    stopAfter: "2027-03-31",
+    message: "2026 1099-NEC/MISC forms are due to payees and the IRS by Mon 2/1 (landlord, contractors over $2,000 - see the ledger 1099 list). Tell Claude when they are filed.",
+  },
+]
+
+const fixedDeadlines: DueCheck = async (db, now) => {
+  const today = easternDateKey(now)
+  const out: DueResult[] = []
+  for (const d of DEADLINES) {
+    if (today < d.warnFrom || today > d.stopAfter) continue
+    if ((await eventCount(db, `deadline-done-${d.id}`)) > 0) continue
+    out.push({ id: `deadline-${d.id}`, message: (today > d.due ? "OVERDUE: " : "") + d.message })
+  }
+  return out
+}
+
+export const DUE_CHECKS: DueCheck[] = [leagueAnnouncements, leagueMilestones, fixedDeadlines]
