@@ -81,6 +81,9 @@ export default function ConversationList({
           >
             Unread{unreadCount > 0 ? ` (${unreadCount})` : ""}
           </button>
+          <Link href="/admin/sms?view=sent" className="rounded-full bg-white/5 px-3 py-1 text-neutral-400 hover:text-white">
+            Sent
+          </Link>
         </div>
       </div>
 

@@ -7,6 +7,7 @@ import { SubmitButton } from "./SubmitButton"
 import RealtimeRefresher from "./RealtimeRefresher"
 import ThreadScroller from "./ThreadScroller"
 import ConversationList, { type ConversationSummary } from "./ConversationList"
+import SentList, { type SentItem } from "./SentList"
 
 export const metadata = { title: "SMS Inbox | Tee365 Admin" }
 
@@ -17,6 +18,7 @@ interface SmsRow {
   body: string
   read_at: string | null
   created_at: string
+  kind: string | null
 }
 
 const TZ = "America/Indiana/Indianapolis"
@@ -39,7 +41,7 @@ function dayLabel(iso: string): string {
 export default async function AdminSmsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ phone?: string }>
+  searchParams: Promise<{ phone?: string; view?: string }>
 }) {
   const supabase = await createClient()
   const serviceClient = await createServiceClient()
@@ -49,7 +51,8 @@ export default async function AdminSmsPage({
   const { data: profile } = await serviceClient.from("profiles").select("role").eq("id", user.id).single()
   if ((profile as { role: string } | null)?.role !== "admin") redirect("/account")
 
-  const { phone: selectedPhone } = await searchParams
+  const { phone: selectedPhone, view } = await searchParams
+  const sentView = view === "sent"
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const db = serviceClient as any
@@ -65,9 +68,13 @@ export default async function AdminSmsPage({
       .is("read_at", null)
   }
 
+  // Inbox conversations come from real back-and-forth only (kind is null).
+  // Automated sends (kind set, recorded since 2026-12-29) show in the Sent
+  // view and inside a person's thread, but never start a conversation.
   const { data: messages } = await db
     .from("sms_messages")
-    .select("id, phone_number, direction, body, read_at, created_at")
+    .select("id, phone_number, direction, body, read_at, created_at, kind")
+    .is("kind", null)
     .order("created_at", { ascending: false })
     .limit(500)
 
@@ -103,9 +110,53 @@ export default async function AdminSmsPage({
   }
   const conversations = Array.from(byPhone.values())
 
-  const thread = selectedPhone
-    ? rows.filter((r) => r.phone_number === selectedPhone).slice().reverse()
-    : []
+  let thread: SmsRow[] = []
+  if (selectedPhone) {
+    const { data: t } = await db
+      .from("sms_messages")
+      .select("id, phone_number, direction, body, read_at, created_at, kind")
+      .eq("phone_number", selectedPhone)
+      .order("created_at", { ascending: false })
+      .limit(300)
+    thread = ((t ?? []) as SmsRow[]).slice().reverse()
+  }
+
+  // Sent view: every text that went out, newest first. sms_messages has the
+  // words (manual sends always; automated ones since 2026-12-29). Automated
+  // texts from before that exist only as admin_logs "sms-sent" rows (who and
+  // which template, no words), so those fill in the older history.
+  let sent: SentItem[] = []
+  if (sentView) {
+    const { data: out } = await db
+      .from("sms_messages")
+      .select("id, phone_number, body, created_at, kind")
+      .eq("direction", "outbound")
+      .order("created_at", { ascending: false })
+      .limit(400)
+    const outRows = (out ?? []) as { id: string; phone_number: string; body: string; created_at: string; kind: string | null }[]
+    const { data: firstAuto } = await db
+      .from("sms_messages").select("created_at").not("kind", "is", null)
+      .order("created_at", { ascending: true }).limit(1).maybeSingle()
+    const cutover: string = firstAuto?.created_at ?? new Date().toISOString()
+    const { data: logs } = await db
+      .from("admin_logs").select("id, detail, created_at")
+      .eq("event", "sms-sent").lt("created_at", cutover)
+      .order("created_at", { ascending: false }).limit(400)
+    const nameOf = (phone: string) => personByPhone.get(phone)?.name ?? null
+    sent = outRows.map((r) => ({
+      id: r.id, phone: r.phone_number, name: nameOf(r.phone_number), at: r.created_at,
+      kind: r.kind ?? "manual", body: r.body,
+    }))
+    for (const l of (logs ?? []) as { id: string; detail: string; created_at: string }[]) {
+      const kind = l.detail.match(/kind=(\S+)/)?.[1] ?? "unknown"
+      // These kinds were already saved with their words in sms_messages.
+      if (["admin-reply", "admin-booking-text", "admin-broadcast", "inbound-auto-ack", "opt-out-confirm", "opt-in-confirm", "help-info"].includes(kind)) continue
+      const phone = l.detail.match(/to=(\S+)/)?.[1] ?? ""
+      const subject = l.detail.match(/subject=(.+)$/)?.[1] ?? null
+      sent.push({ id: `log-${l.id}`, phone, name: nameOf(phone), at: l.created_at, kind, body: null, subject })
+    }
+    sent.sort((a, b) => (a.at < b.at ? 1 : -1))
+  }
   const person = selectedPhone ? personByPhone.get(selectedPhone) ?? null : null
 
   return (
@@ -124,7 +175,9 @@ export default async function AdminSmsPage({
       <div className="mt-4 md:mt-6 md:grid md:h-[calc(100dvh-11rem)] md:min-h-[480px] md:grid-cols-[320px_1fr] md:gap-4">
         {/* Conversation list. Hidden on mobile while a conversation is open. */}
         <div className={`${selectedPhone ? "hidden md:flex" : "flex"} min-h-0 flex-col rounded-xl border border-white/10`}>
-          <ConversationList conversations={conversations} selectedPhone={selectedPhone ?? null} />
+          {sentView
+            ? <SentList items={sent} selectedPhone={selectedPhone ?? null} />
+            : <ConversationList conversations={conversations} selectedPhone={selectedPhone ?? null} />}
         </div>
 
         {/* Conversation. Full screen on mobile, right pane on desktop. */}
@@ -132,7 +185,7 @@ export default async function AdminSmsPage({
           <section className="fixed inset-0 z-50 flex flex-col bg-[#0a0a0a] md:static md:z-auto md:min-h-0 md:rounded-xl md:border md:border-white/10 md:bg-transparent">
             <header className="flex items-center gap-3 border-b border-white/10 px-3 py-3 md:px-4">
               <Link
-                href="/admin/sms"
+                href={sentView ? "/admin/sms?view=sent" : "/admin/sms"}
                 aria-label="Back to inbox"
                 className="-ml-1 rounded-lg p-1.5 text-neutral-400 hover:bg-white/10 hover:text-white md:hidden"
               >
@@ -176,6 +229,9 @@ export default async function AdminSmsPage({
                       <p className="py-2 text-center text-[11px] font-medium text-neutral-500">{dayLabel(m.created_at)}</p>
                     )}
                     <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm md:max-w-[70%] ${m.direction === "outbound" ? "ml-auto bg-[#00A651]/25 text-white" : "bg-white/[0.07] text-neutral-100"}`}>
+                      {m.kind && (
+                        <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-neutral-400">Automated: {m.kind.replace(/-/g, " ")}</p>
+                      )}
                       <p className="whitespace-pre-wrap break-words">{m.body}</p>
                       <p className="mt-1 text-right text-[10px] text-neutral-500">
                         {new Date(m.created_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: TZ })}

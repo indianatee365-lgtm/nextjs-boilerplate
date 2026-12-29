@@ -75,7 +75,37 @@ async function sendSms(to: string, body: string, kind: string, subject?: string)
   // Deferred: this is pure observability, doesn't need to hold up the
   // response the admin is waiting on.
   after(() => logEvent(supabase, "sms-sent", `kind=${kind} to=${to}${subject ? ` subject=${subject}` : ""}`))
+
+  // Keep the actual text of every automated send (2026-12-29, for the
+  // SMS > Sent view: "one stop shop to get info on what went out"). Before
+  // this only admin_logs knew a text went out, never what it said. Kinds in
+  // RECORDED_BY_CALLER already insert their own sms_messages row; `kind` set
+  // marks the row as automated so it never starts an inbox conversation.
+  if (!RECORDED_BY_CALLER.has(kind)) {
+    after(async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await (supabase as any).from("sms_messages").insert({
+        phone_number: normalizePhone(to),
+        direction: "outbound",
+        body,
+        kind,
+        read_at: new Date().toISOString(),
+      })
+    })
+  }
 }
+
+// Sends whose call site (admin SMS actions, booking panel, Telnyx webhook)
+// already writes the sms_messages row itself.
+const RECORDED_BY_CALLER = new Set([
+  "admin-reply",
+  "admin-booking-text",
+  "admin-broadcast",
+  "inbound-auto-ack",
+  "opt-out-confirm",
+  "opt-in-confirm",
+  "help-info",
+])
 
 // Free-form send for the admin SMS inbox reply box - unlike every other
 // export here, the body isn't a fixed template, it's whatever the admin
