@@ -26,7 +26,7 @@ export default async function AdminUsersPage() {
   const [{ data: profiles }, { data: bookings }, { data: memberships }] = await Promise.all([
     db
       .from("profiles")
-      .select("id, first_name, last_name, phone, role, created_at")
+      .select("id, first_name, last_name, phone, role, created_at, banned")
       .is("deleted_at", null)
       .order("created_at", { ascending: false }),
     // Confirmed only. A cancelled booking is not a customer who came in, and
@@ -44,6 +44,7 @@ export default async function AdminUsersPage() {
     phone: string | null
     role: string | null
     created_at: string
+    banned: boolean | null
   }
   type BookingRow = { user_id: string | null; created_at: string; status: string }
 
@@ -69,6 +70,7 @@ export default async function AdminUsersPage() {
     const bookingCount = s?.count ?? 0
     return {
       ...p,
+      banned: Boolean(p.banned),
       membership: planByUser.get(p.id) ?? null,
       bookingCount,
       cancelledCount: s?.cancelled ?? 0,

@@ -16,10 +16,12 @@ export type UserRow = {
   firstBookedAt: string | null
   newThisMonth: boolean
   joinedAndBookedSameDay: boolean
+  banned: boolean
 }
 
 type Segment =
   | "all"
+  | "banned"
   | "members"
   | "new_this_month"
   | "no_phone"
@@ -30,6 +32,7 @@ type Segment =
   | "repeat"
 
 const SEGMENTS: { key: Segment; label: string; hint: string }[] = [
+  { key: "banned", label: "Banned", hint: "Accounts banned from booking. The phone agent also flags these callers." },
   { key: "members", label: "Members", hint: "Has an active membership (Founder, Eagle, Birdie, Albatross)" },
   { key: "new_this_month", label: "New this month", hint: "Accounts created this calendar month" },
   { key: "no_phone", label: "No phone number", hint: "Cannot be reached by SMS at all" },
@@ -51,6 +54,7 @@ const PLAN_STYLE: Record<string, string> = {
 /** Membership if they have one, Admin for staff, nothing for everyone else. */
 function MemberBadge({ u, className = "" }: { u: UserRow; className?: string }) {
   const tags: { label: string; style: string }[] = []
+  if (u.banned) tags.push({ label: "Banned", style: "bg-red-500/15 text-red-400" })
   if (u.membership) tags.push({ label: PLAN_LABEL[u.membership] ?? u.membership, style: PLAN_STYLE[u.membership] ?? "bg-white/10 text-neutral-300" })
   if (u.role === "admin") tags.push({ label: "Admin", style: "bg-white/10 text-white" })
   if (!tags.length) return null
@@ -64,6 +68,7 @@ function MemberBadge({ u, className = "" }: { u: UserRow; className?: string }) 
 function matches(u: UserRow, segment: Segment): boolean {
   switch (segment) {
     case "all": return true
+    case "banned": return u.banned
     case "members": return Boolean(u.membership)
     case "new_this_month": return u.newThisMonth
     case "no_phone": return !u.phone || u.phone.trim() === ""
