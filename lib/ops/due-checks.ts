@@ -77,6 +77,11 @@ const leagueMilestones: DueCheck = async (db, now) => {
     if (names.length) out.push({ id: `league-free-agents-${SEASON.key}`, message: `League signup closes ${short(SEASON.signupClosesOn)} and ${names.length} free agent${names.length === 1 ? " is" : "s are"} still unpaired: ${names.join(", ")}. Pair or tell them on /admin/league.` })
   }
 
+  if (today > SEASON.signupClosesOn && today < firstNight) {
+    const { data: decided } = await db.from("admin_logs").select("id").eq("event", `league-early-slot-decided-${SEASON.key}`).limit(1)
+    if ((decided ?? []).length === 0) out.push({ id: `league-early-slot-${SEASON.key}`, message: `League signups closed ${short(SEASON.signupClosesOn)} but the early tee time go/no-go (needs 4 teams) did not run. Check /api/cron/league-close-out?dry=1.` })
+  }
+
   const { count: matchCount } = await db.from("league_matches").select("id", { count: "exact", head: true }).eq("league_id", league.id)
   if (today > SEASON.signupClosesOn && today < firstNight && (matchCount ?? 0) === 0) {
     out.push({ id: `league-schedule-${SEASON.key}`, message: `League signups closed ${short(SEASON.signupClosesOn)} but the schedule is not generated. Week 1 is ${short(firstNight)}. Press Generate schedule on /admin/league.` })

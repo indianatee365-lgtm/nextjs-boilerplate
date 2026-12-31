@@ -1311,15 +1311,16 @@ ${cta}
   })
 }
 
-// Fall 2026 league called off (lib/league/wind-down.ts). Same words as the
+// League called off (lib/league/wind-down.ts) or the early tee time called off
+// (lib/league/early-slot.ts). Same words as the
 // text, for a player with no phone on file. Replies reach info@.
-export async function sendLeagueCancelledEmail({ to, firstName, body }: { to: string; firstName: string; body: string }) {
+export async function sendLeagueCancelledEmail({ to, firstName, body, subject }: { to: string; firstName: string; body: string; subject?: string }) {
   const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
   const text = body.replace(/^Hi [^,]+, /, "").replace(/ - jerrod, Tee365$/, "")
   await sendResendEmail({
     to,
     from: "jerrod | Tee365 <jerrod@tee365.org>",
-    subject: "Thursday Night League update, and a thank you",
+    subject: subject ?? "Thursday Night League update, and a thank you",
     kind: "league-called-off",
     html: `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#222">
 <p>Hi ${esc(firstName)},</p>

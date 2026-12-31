@@ -128,7 +128,8 @@ export default function LeagueSignup({
       <fieldset>
         <legend className="label">Tee time, all season</legend>
         <div className="mt-1 grid grid-cols-3 gap-2">
-          {[...teeTimes.map((t) => ({ value: t.value, label: t.label, sub: t.teamsLeft > 0 ? `${t.teamsLeft} teams left` : "Waitlist" })),
+          {/* The early tee time runs only with 4+ teams (lib/league/early-slot.ts). */}
+          {[...teeTimes.map((t, i) => ({ value: t.value, label: t.label, sub: t.teamsLeft <= 0 ? "Waitlist" : i === 0 && teeTimes.length > 1 ? "Runs with 4+ teams" : `${t.teamsLeft} teams left` })),
             { value: "either", label: "Either", sub: "We'll pick" }].map((o) => (
             <label key={o.value}
               className={`flex min-h-[56px] cursor-pointer flex-col items-center justify-center rounded-xl border px-2 py-2 text-center transition ${

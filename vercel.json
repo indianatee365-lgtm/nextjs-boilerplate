@@ -25,6 +25,10 @@
       "schedule": "15 * * * *"
     },
     {
+      "path": "/api/cron/league-close-out",
+      "schedule": "7 13 * * *"
+    },
+    {
       "path": "/api/cron/league-texts",
       "schedule": "*/15 * * * *"
     },
