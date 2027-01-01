@@ -7,7 +7,7 @@ type SupabaseClient = any
  * Season standings from confirmed results only (rules: "Prizes").
  *   points      total points, all weeks
  *   grossAvg    team gross per round, averaged over rounds both rostered
- *               players played (needs 5 of 7 to qualify for the gross prize)
+ *               players played (SEASON.lowGrossMinRounds to qualify for the gross prize)
  *   pot         prize_pool_per_session of every successful price_per_session charge
  */
 export interface StandingRow {

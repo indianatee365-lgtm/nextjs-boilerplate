@@ -188,7 +188,7 @@ export const RULES: RuleSection[] = [
 ]
 
 export const FAQ: [string, string][] = [
-  ["Do I need a partner to sign up?", "Yes. The captain signs up the team and sends their partner an invite link. The team is confirmed when the partner accepts."],
+  ["Do I need a partner to sign up?", "Yes. The captain signs up the team and sends their partner an invite link. The team is confirmed when the partner accepts. No partner? Join the free agent list at tee365.org/league and we'll do our best to pair you with someone at a similar level."],
   ["I don't have an official handicap.", "That's fine, most people don't. Tell us your typical 18-hole score at signup and we'll set your starting handicap from it."],
   ["Can I sandbag the learning weeks?", "It won't work. The learning weeks still earn points, your handicap uses your best 2 of your last 4 rounds, and it can't climb more than 3 strokes above your starting number without the commissioner's OK."],
   ["Who's my opponent each week?", "The other team in your bay. You'll get it by text the night before, with your bay and the course."],

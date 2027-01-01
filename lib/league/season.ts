@@ -12,6 +12,8 @@
 export const SEASON = {
   /** Used to key one-time announcement sends, so a new season sends again. */
   key: "winter-2027",
+  /** Shown at the top of /league. */
+  label: "Winter 2027",
   nights: [
     "2027-01-07", "2027-01-14", "2027-01-21", "2027-01-28",
     "2027-02-04", "2027-02-11", "2027-02-18", "2027-02-25",

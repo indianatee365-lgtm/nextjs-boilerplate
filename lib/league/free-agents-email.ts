@@ -33,7 +33,7 @@ export async function emailPairing(captain: FreeAgent, partner: FreeAgent): Prom
       heading: "You have a Thursday Night League partner",
       paragraphs: [
         `You're paired with ${captain.name}${phone(captain)}. Say hello!`,
-        `${firstName(captain.name)} is signing up the team, and you'll get an invite link to accept. You'll need a Tee365 account and a card on file, the same as every player.`,
+        `${firstName(captain.name)} is signing up the team, and you'll get an invite link to accept. You'll need a Tee365 account, and a card on file unless your captain is paying for both of you.`,
         "Nothing is charged until your team is confirmed.",
       ],
       kind: "league-free-agent-paired",

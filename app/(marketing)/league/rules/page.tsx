@@ -69,7 +69,7 @@ export default async function LeagueRulesPage() {
 
       <section id={slug("Simulator settings")} className="scroll-mt-24">
         <h2 className="mb-3 text-lg font-semibold text-white">Simulator settings</h2>
-        <p className="mb-3 text-sm text-neutral-400">Every bay, every league night, checked before the first tee time.</p>
+        <p className="mb-3 text-sm text-neutral-400">Every bay, every league night. Your group sets these before you tee off; the steps are at the top of your score card.</p>
         <dl className="divide-y divide-white/10 overflow-hidden rounded-2xl border border-white/10 bg-white/5 text-sm">
           {SIM_SETTINGS.map(([k, v]) => (
             <div key={k} className="flex flex-col gap-1 p-4 sm:flex-row sm:gap-6">

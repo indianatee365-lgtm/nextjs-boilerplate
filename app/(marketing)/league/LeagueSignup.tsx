@@ -68,7 +68,7 @@ export default function LeagueSignup({
     return (
       <div className="mt-4 space-y-3">
         <p className="text-sm leading-relaxed text-neutral-300">
-          Sign in to sign up a team. Both players need a Tee365 account and a card on file for the weekly fee.
+          Sign in to sign up a team. Both players need a Tee365 account, and a card on file for the weekly fee unless the captain is paying for both.
         </p>
         <a href="/login?return=/league" className="btn-primary inline-flex px-5 py-2.5">Sign in to sign up</a>
       </div>
