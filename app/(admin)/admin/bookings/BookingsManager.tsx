@@ -8,6 +8,7 @@ import { ChevronLeft, ChevronRight, X, Lock, CalendarRange, ArrowUpRight, Plus }
 import CallCustomerButton from "@/components/admin/CallCustomerButton"
 import { cancelBooking, blockTime, confirmBookingManually, rescheduleBooking, removeBlockedTime, updateBlockedTime, createManualBooking, sendBookingSms, extendBookingComp, endBookingNow, setLeftMess, issueDoorCodeNow } from "./actions"
 import RefundControl from "./RefundControl"
+import CustomerSearch from "../events/CustomerSearch"
 import { withSenderId } from "@/lib/telnyx/sender-id"
 
 // The text box starts with Jerrod's intro already typed (2026-11-28), so what
@@ -1019,6 +1020,15 @@ export default function BookingsManager({
               }}
               className="space-y-4"
             >
+              {/* 2027-01-01: same search the Events form has, so an existing
+                  customer is one pick instead of retyping name and phone. */}
+              <CustomerSearch onPick={(c) => setCreateForm((f) => ({
+                ...f,
+                firstName: c.first_name ?? "",
+                lastName: c.last_name ?? "",
+                phone: c.phoneFormatted,
+                email: c.email ?? "",
+              }))} />
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="label">First name</label>
