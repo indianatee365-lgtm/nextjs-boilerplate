@@ -19,7 +19,13 @@ export default function ExtendBookingButton({ bayId }: { bayId: string }) {
     setResult(null)
     startTransition(async () => {
       try {
-        const { newEndsAt } = await extendActiveBooking(bayId, 15)
+        const res = await extendActiveBooking(bayId, 15)
+        if (!res.ok) {
+          setResult({ kind: "error", text: res.error })
+          setTimeout(() => setResult(null), 6000)
+          return
+        }
+        const { newEndsAt } = res
         const time = new Date(newEndsAt).toLocaleTimeString("en-US", {
           hour: "numeric", minute: "2-digit", timeZone: "America/Indiana/Indianapolis",
         })

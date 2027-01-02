@@ -4,6 +4,7 @@ import { createClient, createServiceClient } from "@/lib/supabase/server"
 import { redirect } from "next/navigation"
 import { revalidatePath } from "next/cache"
 import { extendBookingAccessToCurrentEnd } from "@/lib/access-control/booking-access"
+import { holdsBayFilter } from "@/lib/bookings/pending-hold"
 
 async function assertAdmin() {
   const supabase = await createClient()
@@ -81,7 +82,19 @@ export async function startTestBooking(formData: FormData) {
 // Pushes the bay's currently active booking's end time forward - same
 // effect as a customer using the extend widget, just admin-triggered and
 // free.
-export async function extendActiveBooking(bayId: string, minutes: number) {
+// Returns the reason instead of throwing it (2027-01-01): Next.js hides a
+// thrown server-action message in production, so a refused extend showed
+// Jerrod only "An error occurred in the Server Components render".
+export async function extendActiveBooking(bayId: string, minutes: number): Promise<{ ok: true; newEndsAt: string } | { ok: false; error: string }> {
+  try {
+    const { newEndsAt } = await extendActiveBookingInner(bayId, minutes)
+    return { ok: true, newEndsAt }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Extend failed" }
+  }
+}
+
+async function extendActiveBookingInner(bayId: string, minutes: number) {
   const { serviceClient } = await assertAdmin()
   const now = new Date().toISOString()
 
@@ -109,7 +122,7 @@ export async function extendActiveBooking(bayId: string, minutes: number) {
   // bay, with no warning to either side.
   const [{ data: conflicts }, { data: blocked }] = await Promise.all([
     serviceClient.from("bookings").select("id")
-      .eq("bay_id", bayId).in("status", ["pending", "confirmed"])
+      .eq("bay_id", bayId).or(holdsBayFilter())
       .neq("id", booking.id)
       .lt("starts_at", newEndsAt.toISOString()).gt("ends_at", currentEnd.toISOString()),
     serviceClient.from("blocked_times").select("id")

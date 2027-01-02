@@ -287,7 +287,8 @@ export default function BookingsManager({
     setExtendError(null)
     startTransition(async () => {
       try {
-        await extendBookingComp(bookingId, minutes)
+        const res = await extendBookingComp(bookingId, minutes)
+        if (!res.ok) { setExtendError(res.error); return }
         setDetailBooking(null)
         router.refresh()
       } catch (err) {

@@ -708,7 +708,19 @@ export async function sendBookingSms(bookingId: string, body: string) {
 // Conflict checking mirrors extendActiveBooking in bays/actions.ts: an
 // extension that runs into the next booking or into a blocked window is
 // refused rather than silently overlapping.
-export async function extendBookingComp(bookingId: string, minutes: number) {
+// Returns the reason instead of throwing it (2027-01-01): Next.js hides a
+// thrown server-action message in production, so a refused extend showed
+// Jerrod only "An error occurred in the Server Components render".
+export async function extendBookingComp(bookingId: string, minutes: number): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    await extendBookingCompInner(bookingId, minutes)
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Could not extend" }
+  }
+}
+
+async function extendBookingCompInner(bookingId: string, minutes: number) {
   const supabase = await createClient()
   const serviceClient = await createServiceClient()
 
@@ -735,7 +747,9 @@ export async function extendBookingComp(bookingId: string, minutes: number) {
   const [{ data: conflicts }, { data: blocked }] = await Promise.all([
     serviceClient.from("bookings").select("id")
       .eq("bay_id", booking.bay_id)
-      .in("status", ["pending", "confirmed"])
+      // An unpaid checkout past its 15-minute hold no longer holds the bay
+      // (2027-01-01: one blocked a Bay 3 extend until the cron cleared it).
+      .or(holdsBayFilter())
       .neq("id", booking.id)
       .lt("starts_at", newEnd.toISOString())
       .gt("ends_at", currentEnd.toISOString()),
