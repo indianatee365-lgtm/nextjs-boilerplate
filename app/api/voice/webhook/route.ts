@@ -97,33 +97,59 @@ async function handleLookupUpcomingBooking(phone: string): Promise<string> {
   const now = new Date()
   const windowEnd = new Date(now.getTime() + 24 * 60 * 60 * 1000)
 
+  // 2027-01-01: this returned one row with no status check, so an unpaid
+  // two-bay checkout came back as "you're all set, Bay 1" and the second bay
+  // was "not found". Now: cancelled rows are skipped, every bay at the first
+  // start time is listed, and an unpaid checkout is spelled out as NOT booked
+  // so the agent cannot read it as confirmed.
   const { data: bookings } = await supabase
     .from("bookings")
-    .select("id, starts_at, ends_at, access_code, bay_id, bays(number, name)")
+    .select("id, starts_at, ends_at, access_code, status, created_at, bay_id, bays(number, name)")
     .eq("user_id", profile.id)
+    .neq("status", "cancelled")
     .gte("ends_at", now.toISOString())
     .lte("starts_at", windowEnd.toISOString())
     .order("starts_at", { ascending: true })
-    .limit(1)
+    .limit(8)
 
   if (!bookings || bookings.length === 0) {
     return `No upcoming bookings found for ${profile.first_name ?? "that account"} in the next 24 hours.`
   }
 
-  const b = bookings[0]
-  const bay = (b as { bays?: { number: number; name: string } | null }).bays
-  const start = new Date(b.starts_at)
-  const end = new Date(b.ends_at)
+  type Row = { starts_at: string; ends_at: string; access_code: string | null; status: string; created_at: string; bays?: { number: number; name: string } | null }
+  const rows = bookings as Row[]
+  const first = rows[0]
+  const sameSlot = rows.filter((r) => r.starts_at === first.starts_at)
+  const start = new Date(first.starts_at)
   const opts: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit", timeZone: "America/Indiana/Indianapolis" }
   const startStr = start.toLocaleTimeString("en-US", opts)
-  const endStr = end.toLocaleTimeString("en-US", opts)
   const dateStr = start.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Indiana/Indianapolis" })
+  const holdCutoff = Date.now() - 15 * 60 * 1000
 
-  const parts: string[] = []
-  parts.push(`Booking for ${profile.first_name ?? "member"}: ${dateStr}, ${startStr} to ${endStr}`)
-  if (bay) parts.push(`Bay ${bay.number} (${bay.name})`)
-  if (b.access_code) parts.push(`Access code: ${b.access_code}`)
-  else parts.push("No access code assigned yet")
+  const confirmed = sameSlot.filter((r) => r.status === "confirmed")
+  const unpaid = sameSlot.filter((r) => r.status === "pending")
+  const bayList = (list: Row[]) => list.map((r) => {
+    const end = new Date(r.ends_at).toLocaleTimeString("en-US", opts)
+    return r.bays ? `Bay ${r.bays.number} until ${end}` : `a bay until ${end}`
+  }).join(" and ")
+
+  const parts: string[] = [`${profile.first_name ?? "Member"}, ${dateStr} at ${startStr}`]
+  if (confirmed.length) {
+    parts.push(`CONFIRMED and paid: ${bayList(confirmed)}`)
+    const code = confirmed.find((r) => r.access_code)?.access_code
+    parts.push(code ? `Access code: ${code}` : "No access code assigned yet, it is texted about 15 minutes before the start")
+  }
+  if (unpaid.length) {
+    const inProgress = unpaid.some((r) => new Date(r.created_at).getTime() > holdCutoff)
+    parts.push(
+      `NOT PAID, NOT BOOKED: ${bayList(unpaid)}. ` +
+      (inProgress
+        ? "Their online checkout was started but payment has not gone through yet. The bay is only held for a few minutes. "
+        : "Their online checkout was never finished, so the bay is NOT reserved. ") +
+      "Do NOT tell them they are all set or confirmed for these bays. Tell them the payment did not go through and offer to text the booking link so they can finish booking."
+    )
+  }
+  if (rows.length > sameSlot.length) parts.push(`They also have ${rows.length - sameSlot.length} more booking(s) later in the next 24 hours`)
 
   return parts.join(". ")
 }
